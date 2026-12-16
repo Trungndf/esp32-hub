@@ -1,0 +1,2 @@
+{"id":"blink-rgb","name":"Blink RGB (kiểm tra board)","version":"1.0.0","needsWifi":false,
+ "description":"Chạy độc lập, không cần WiFi: LED RGB đổi màu cầu vồng, in thông tin chip, flash và PSRAM ra Serial. Dùng để kiểm tra board và quá trình nạp."}

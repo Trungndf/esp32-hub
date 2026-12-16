@@ -1,0 +1,2 @@
+{"id":"hub-wifi-scan","name":"Hub WiFi Scanner","version":"1.0.0","needsWifi":true,
+ "description":"Quét WiFi xung quanh (tự động 30 giây một lần hoặc khi bấm lệnh scan) và gửi số mạng, mạng mạnh nhất lên Hub. Ví dụ về dữ liệu riêng và lệnh riêng."}

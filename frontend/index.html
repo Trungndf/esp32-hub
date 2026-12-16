@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32-S3 Hub</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e3e7ee; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161d; --card:#1b212b; --text:#e7ebf2; --muted:#93a0b3; --line:#2a3340; --accent:#60a5fa; --ok:#4ade80; --err:#f87171; }
+  }
+  * { box-sizing:border-box }
+  [hidden] { display:none !important }
+  body { margin:0; font:15px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--text); padding:20px; max-width:1000px; margin-inline:auto }
+  h1 { font-size:20px; margin:0 }
+  h2 { font-size:15px; margin:0 0 12px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center }
+  .sp { margin-left:auto }
+  select, input, button { font:inherit; padding:7px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text) }
+  input[type=checkbox] { padding:0; width:auto }
+  button { cursor:pointer; background:var(--accent); color:#fff; border:0 }
+  button.sec { background:transparent; color:var(--text); border:1px solid var(--line) }
+  button.danger { background:var(--err) }
+  button.sm { padding:3px 9px; font-size:13px }
+  .tabs button { background:transparent; color:var(--muted); border:0; border-bottom:2px solid transparent; border-radius:0 }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--accent) }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--err); display:inline-block }
+  .dot.on { background:var(--ok) }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px }
+  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px }
+  .stat small { color:var(--muted); display:block }
+  .stat b { font-size:20px }
+  canvas { width:100%; height:180px; display:block }
+  table { width:100%; border-collapse:collapse; font-size:13px }
+  td, th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle }
+  .tbl { overflow-x:auto }
+  .muted { color:var(--muted) }
+  .err { color:var(--err); font-size:13px }
+  .tag { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line) }
+  .login { max-width:340px; margin:12vh auto 0 }
+  .login input { width:100%; margin-bottom:10px }
+  .prog { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:10px 0 }
+  .prog i { display:block; height:100%; width:0; background:var(--accent); transition:width .15s }
+  pre.log { max-height:220px; overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; white-space:pre-wrap; margin:0 }
+  .fw { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; display:block; cursor:pointer }
+  .fw.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+  .warnbox { border-color:var(--err); color:var(--err) }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }
+  .grid2 label { display:block; font-size:13px; color:var(--muted); margin-bottom:2px }
+  .grid2 input, .grid2 select { width:100% }
+  .chk { display:inline-flex; gap:5px; align-items:center; margin-right:12px }
+</style>
+</head>
+<body>
+
+<!-- ===== Đăng nhập ===== -->
+<div id="loginView" class="login" hidden>
+  <div class="card">
+    <h1 style="margin-bottom:14px">ESP32-S3 Hub</h1>
+    <form id="loginForm">
+      <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" required>
+      <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+      <button style="width:100%">Đăng nhập</button>
+      <p class="err" id="loginErr"></p>
+    </form>
+  </div>
+</div>
+
+<!-- ===== Ứng dụng ===== -->
+<div id="app" hidden>
+  <div class="row" style="margin-bottom:12px">
+    <h1>ESP32-S3 Hub</h1>
+    <span class="muted" id="wsState" style="font-size:13px"></span>
+    <span class="sp muted" id="who"></span>
+    <button class="sec sm" id="btnPw">Đổi mật khẩu</button>
+    <button class="sec sm" id="btnOut">Đăng xuất</button>
+  </div>
+
+  <div class="card" id="pwCard" hidden>
+    <h2>Đổi mật khẩu</h2>
+    <div class="row">
+      <input id="pwOld" type="password" placeholder="Mật khẩu hiện tại" autocomplete="current-password">
+      <input id="pwNew" type="password" placeholder="Mật khẩu mới (≥ 8 ký tự)" autocomplete="new-password">
+      <button id="pwSave">Lưu</button>
+      <span class="err" id="pwMsg"></span>
+    </div>
+  </div>
+
+  <div class="tabs row" style="gap:4px;margin-bottom:12px">
+    <button id="tabMon" class="on">Giám sát</button>
+    <button id="tabFlash" hidden>Nạp firmware</button>
+    <button id="tabAdmin" hidden>Quản trị</button>
+  </div>
+
+  <!-- ----- Giám sát ----- -->
+  <div id="viewMon">
+    <div class="card row">
+      <label>Thiết bị:</label>
+      <select id="devSel"></select>
+      <span><span class="dot" id="devDot"></span> <span id="devText">offline</span></span>
+      <span class="muted" id="lastSeen"></span>
+      <span class="muted" id="devFw"></span>
+    </div>
+
+    <div class="card">
+      <h2>Dữ liệu từ ESP32 (ESP32 → Server)</h2>
+      <div class="grid" id="stats"></div>
+      <canvas id="chart" width="900" height="180" style="margin-top:14px"></canvas>
+    </div>
+
+    <div class="card" id="ctrlCard">
+      <h2>Điều khiển (Server → ESP32)</h2>
+      <div class="row" style="margin-bottom:10px">
+        <button data-cmd="relay" data-on="1">Relay BẬT</button>
+        <button class="sec" data-cmd="relay" data-on="0">Relay TẮT</button>
+        <button class="sec" data-cmd="scan">Quét WiFi</button>
+        <button class="sec" data-cmd="reboot">Khởi động lại</button>
+      </div>
+      <div class="row" style="margin-bottom:10px">
+        <label>LED RGB:</label>
+        <input type="color" id="rgb" value="#2563eb" style="padding:2px;height:34px">
+        <button id="btnRgb">Gửi màu</button>
+      </div>
+      <div class="row">
+        <label>Chu kỳ gửi dữ liệu (ms):</label>
+        <input type="number" id="interval" value="5000" min="500" max="600000" step="500" style="width:110px">
+        <button id="btnInt">Đặt</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Lịch sử lệnh</h2>
+      <div class="tbl"><table><thead><tr><th>#</th><th>Lệnh</th><th>Tham số</th><th>Người gửi</th><th>Trạng thái</th></tr></thead><tbody id="cmds"></tbody></table></div>
+    </div>
+  </div>
+
+  <!-- ----- Nạp firmware ----- -->
+  <div id="viewFlash" hidden>
+    <div class="card warnbox" id="flashEnv" hidden></div>
+    <div class="card">
+      <h2>1. Kết nối board qua USB</h2>
+      <p class="muted" style="margin-top:0">Cắm cáp USB (có dữ liệu) vào ESP32-S3. Nếu không kết nối được: giữ nút BOOT, nhấn RESET rồi thả BOOT để vào chế độ nạp, sau đó thử lại.</p>
+      <div class="row">
+        <label>Tốc độ nạp:</label>
+        <select id="fBaud"><option value="115200">115200</option><option value="460800" selected>460800</option><option value="921600">921600</option></select>
+        <button id="fConnect">Chọn cổng và kết nối</button>
+        <span id="fChip" class="muted"></span>
+      </div>
+    </div>
+    <div class="card"><h2>2. Chọn firmware</h2><div id="fwList" class="muted">Đang tải danh mục…</div></div>
+    <div class="card" id="cfgCard" hidden>
+      <h2>3. Cấu hình ghi vào board (không cần biên dịch lại)</h2>
+      <div class="grid2">
+        <div><label>WiFi SSID</label><input id="cSsid" maxlength="32" autocomplete="off"></div>
+        <div><label>Mật khẩu WiFi</label><input id="cPass" type="password" maxlength="63" autocomplete="new-password"></div>
+        <div><label>Địa chỉ server (IP LAN hoặc tên miền)</label><input id="cHost" autocomplete="off"></div>
+        <div><label>Cổng</label><input id="cPort" type="number" min="1" max="65535"></div>
+        <div><label>ID thiết bị</label><input id="cId" maxlength="64" value="esp32s3-01" autocomplete="off"></div>
+        <div><label>Chân LED RGB onboard</label><select id="cRgb"><option value="48">GPIO48 (board v1.0)</option><option value="38">GPIO38 (board v1.1)</option></select></div>
+        <div><label>Chân relay / LED ngoài</label><input id="cRelay" type="number" min="0" max="48" value="4"></div>
+        <div><label>&nbsp;</label><label class="chk" style="color:var(--text)"><input type="checkbox" id="cTls"> Dùng TLS (wss://, khi server có HTTPS)</label></div>
+      </div>
+      <p class="muted" style="margin-bottom:0">Token thiết bị được lấy tự động từ server (chỉ quản trị viên). Mật khẩu WiFi không được lưu trên trình duyệt.</p>
+    </div>
+    <div class="card">
+      <h2>4. Nạp</h2>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="fErase"> Xóa toàn bộ flash trước khi nạp</label>
+        <button id="fFlash" disabled>Nạp firmware</button>
+        <span id="fStatus" class="muted"></span>
+      </div>
+      <div class="prog"><i id="fBar"></i></div>
+      <pre class="log" id="fLog"></pre>
+    </div>
+  </div>
+
+  <!-- ----- Quản trị ----- -->
+  <div id="viewAdmin" hidden>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Người dùng</h2><button class="sm sp" id="btnNewUser">+ Thêm người dùng</button></div>
+      <div class="tbl"><table><thead><tr><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+    </div>
+
+    <div class="card" id="userForm" hidden>
+      <h2 id="ufTitle">Thêm người dùng</h2>
+      <div class="row" style="margin-bottom:10px">
+        <input id="ufName" placeholder="Tên đăng nhập" autocomplete="off">
+        <input id="ufPass" type="password" placeholder="Mật khẩu" autocomplete="new-password">
+        <select id="ufRole">
+          <option value="viewer">Chỉ xem</option>
+          <option value="operator">Điều khiển</option>
+          <option value="admin">Quản trị viên</option>
+        </select>
+        <label class="chk" id="ufActiveWrap"><input type="checkbox" id="ufActive" checked> Hoạt động</label>
+      </div>
+      <div style="margin-bottom:10px" id="ufDevWrap">
+        <div class="muted" style="margin-bottom:4px">Thiết bị được phép (quản trị viên luôn thấy tất cả):</div>
+        <div id="ufDevs"></div>
+      </div>
+      <div class="row"><button id="ufSave">Lưu</button><button class="sec" id="ufCancel">Hủy</button><span class="err" id="ufMsg"></span></div>
+    </div>
+
+    <div class="card">
+      <h2>Thiết bị</h2>
+      <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Nhật ký hoạt động</h2><button class="sec sm sp" id="btnAudit">Làm mới</button></div>
+      <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Chi tiết</th><th>IP</th></tr></thead><tbody id="audit"></tbody></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = t => t ? new Date(t).toLocaleString('vi-VN') : '—';
+const ROLE = { admin:'Quản trị viên', operator:'Điều khiển', viewer:'Chỉ xem' };
+
+let me = null, ws = null, wantWs = false, current = null, online = new Set(), series = [];
+let devList = [], usersCache = [], editingId = null;
+const cmdRows = new Map();
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, { method, credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== '/api/auth/login' && me) { showLogin(); throw new Error('Phiên đã hết hạn'); }
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+
+/* ---------- Đăng nhập / phiên ---------- */
+function showLogin() {
+  me = null; wantWs = false; if (ws) ws.close();
+  $('app').hidden = true; $('loginView').hidden = false; $('lu').focus();
+}
+function showApp() {
+  $('loginView').hidden = true; $('app').hidden = false;
+  $('who').textContent = `${me.username} · ${ROLE[me.role]}`;
+  $('tabAdmin').hidden = me.role !== 'admin'; $('tabFlash').hidden = me.role !== 'admin';
+  $('ctrlCard').hidden = me.role === 'viewer';
+  switchTab('mon');
+  wantWs = true; connectWs(); loadDevices();
+}
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginErr').textContent = '';
+  try {
+    me = await api('/api/auth/login', 'POST', { username: $('lu').value, password: $('lp').value });
+    $('lp').value = ''; showApp();
+  } catch (err) { $('loginErr').textContent = err.message; }
+};
+$('btnOut').onclick = async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} showLogin(); };
+$('btnPw').onclick = () => { $('pwCard').hidden = !$('pwCard').hidden; $('pwMsg').textContent = ''; };
+$('pwSave').onclick = async () => {
+  try {
+    await api('/api/auth/password', 'POST', { old: $('pwOld').value, new: $('pwNew').value });
+    $('pwOld').value = $('pwNew').value = ''; $('pwMsg').textContent = ''; $('pwCard').hidden = true; alert('Đã đổi mật khẩu');
+  } catch (err) { $('pwMsg').textContent = err.message; }
+};
+function switchTab(t) {
+  $('viewMon').hidden = t !== 'mon'; $('viewAdmin').hidden = t !== 'admin'; $('viewFlash').hidden = t !== 'flash';
+  $('tabMon').className = t === 'mon' ? 'on' : ''; $('tabAdmin').className = t === 'admin' ? 'on' : ''; $('tabFlash').className = t === 'flash' ? 'on' : '';
+  if (t === 'admin') loadAdmin();
+  if (t === 'flash') initFlash();
+}
+$('tabMon').onclick = () => switchTab('mon');
+$('tabFlash').onclick = () => switchTab('flash');
+$('tabAdmin').onclick = () => switchTab('admin');
+
+/* ---------- Giám sát ---------- */
+async function loadDevices() {
+  devList = await api('/api/devices');
+  const sel = $('devSel'), prev = sel.value;
+  sel.innerHTML = devList.map(d => `<option value="${esc(d.id)}">${esc(d.name || d.id)}</option>`).join('');
+  devList.forEach(d => d.online && online.add(d.id));
+  if (devList.length) {
+    sel.value = devList.find(d => d.id === prev) ? prev : devList[0].id;
+    selectDevice(sel.value);
+  } else {
+    current = null; $('stats').innerHTML = '<span class="muted">Chưa có thiết bị nào' + (me.role === 'admin' ? '. Nạp firmware cho ESP32 rồi quay lại.' : ' được gán cho tài khoản này. Hãy liên hệ quản trị viên.') + '</span>';
+    $('cmds').innerHTML = ''; series = []; draw(); updateOnline();
+  }
+}
+async function selectDevice(id) {
+  current = id;
+  const d = devList.find(x => x.id === id);
+  $('stats').innerHTML = '';
+  if (d && d.last_data) renderStats(d.last_data);
+  $('lastSeen').textContent = d && d.last_seen ? 'Lần cuối: ' + fmt(d.last_seen) : '';
+  $('devFw').textContent = d && d.info && d.info.fw ? `· firmware ${d.info.fw} ${d.info.fw_ver || ''}` : '';
+  updateOnline();
+  const t = await api('/api/telemetry?device=' + encodeURIComponent(id) + '&limit=120');
+  series = t.map(r => ({ ts: r.ts, v: r.data.temp }));
+  draw();
+  const c = await api('/api/commands?device=' + encodeURIComponent(id));
+  $('cmds').innerHTML = ''; cmdRows.clear();
+  c.reverse().forEach(upsertCmd);
+}
+$('devSel').onchange = e => selectDevice(e.target.value);
+
+function updateOnline() {
+  const on = current && online.has(current);
+  $('devDot').className = 'dot' + (on ? ' on' : '');
+  $('devText').textContent = on ? 'online' : 'offline';
+}
+const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], heap:['Heap trống','KB'], psram:['PSRAM trống','KB'], uptime:['Uptime','s'], relay:['Relay',''] };
+function renderStats(d) {
+  const known = Object.entries(LABELS).filter(([k]) => d[k] !== undefined).map(([k, [n, u]]) => {
+    let v = d[k]; if (k === 'relay') v = v ? 'BẬT' : 'TẮT';
+    return `<div class="stat"><small>${n}</small><b>${esc(v)}</b> ${u}</div>`;
+  });
+  // Dữ liệu riêng do firmware demo gửi lên (vd: aps, best_ssid, best_rssi)
+  const extra = Object.keys(d).filter(k => !(k in LABELS)).map(k => {
+    const v = typeof d[k] === 'boolean' ? (d[k] ? 'có' : 'không') : d[k];
+    return `<div class="stat"><small>${esc(k)}</small><b style="font-size:16px">${esc(v)}</b></div>`;
+  });
+  $('stats').innerHTML = known.concat(extra).join('');
+}
+function draw() {
+  const cv = $('chart'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const css = getComputedStyle(document.body);
+  const pts = series.filter(p => typeof p.v === 'number');
+  g.fillStyle = css.getPropertyValue('--muted'); g.font = '12px system-ui';
+  if (pts.length < 2) { g.fillText('Chưa đủ dữ liệu để vẽ', 10, 20); return; }
+  const min = Math.min(...pts.map(p => p.v)) - 1, max = Math.max(...pts.map(p => p.v)) + 1;
+  g.strokeStyle = css.getPropertyValue('--line');
+  for (let i = 0; i <= 4; i++) { const y = 10 + (H - 30) * i / 4; g.beginPath(); g.moveTo(40, y); g.lineTo(W, y); g.stroke(); g.fillText((max - (max - min) * i / 4).toFixed(1), 2, y + 4); }
+  g.strokeStyle = css.getPropertyValue('--accent'); g.lineWidth = 2; g.beginPath();
+  pts.forEach((p, i) => { const x = 40 + (W - 50) * i / (pts.length - 1), y = 10 + (H - 30) * (1 - (p.v - min) / (max - min)); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+  g.stroke();
+}
+function upsertCmd(r) {
+  let tr = cmdRows.get(r.id);
+  if (!tr) { tr = document.createElement('tr'); cmdRows.set(r.id, tr); $('cmds').prepend(tr); }
+  const prev = tr.dataset;
+  const command = r.command || prev.command, payload = r.payload || (prev.payload ? JSON.parse(prev.payload) : {});
+  const user = r.user_name ?? prev.user ?? '';
+  Object.assign(tr.dataset, { command, payload: JSON.stringify(payload), user });
+  tr.innerHTML = `<td>${esc(r.id)}</td><td>${esc(command)}</td><td class="muted">${esc(JSON.stringify(payload))}</td><td>${esc(user)}</td><td>${esc(r.status)}</td>`;
+}
+function cmd(command, payload = {}) {
+  if (!current) return alert('Chưa chọn thiết bị');
+  api('/api/command', 'POST', { device_id: current, command, payload }).catch(e => alert(e.message));
+}
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () =>
+  cmd(b.dataset.cmd, b.dataset.on !== undefined ? { on: b.dataset.on === '1' } : {}));
+$('btnRgb').onclick = () => { const h = $('rgb').value; cmd('rgb', { r: parseInt(h.slice(1,3),16), g: parseInt(h.slice(3,5),16), b: parseInt(h.slice(5,7),16) }); };
+$('btnInt').onclick = () => cmd('interval', { ms: parseInt($('interval').value) });
+
+function connectWs() {
+  if (ws && ws.readyState <= 1) return;
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/ui');
+  ws.onopen = () => { $('wsState').textContent = '· realtime'; };
+  ws.onclose = () => {
+    $('wsState').textContent = '· mất kết nối…';
+    if (!wantWs) return;
+    setTimeout(async () => {
+      if (!wantWs) return;
+      try { me = await api('/api/auth/me'); $('who').textContent = `${me.username} · ${ROLE[me.role]}`; $('tabAdmin').hidden = me.role !== 'admin'; $('tabFlash').hidden = me.role !== 'admin'; $('ctrlCard').hidden = me.role === 'viewer'; connectWs(); loadDevices(); }
+      catch (e) { if (wantWs) setTimeout(connectWs, 3000); }
+    }, 1500);
+  };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'online_list') { online = new Set(m.devices); updateOnline(); }
+    else if (m.type === 'device_status') {
+      m.online ? online.add(m.device_id) : online.delete(m.device_id); updateOnline();
+      if (!devList.find(d => d.id === m.device_id)) loadDevices();
+    }
+    else if (m.type === 'telemetry' && m.device_id === current) {
+      renderStats(m.data); series.push({ ts: m.ts, v: m.data.temp }); if (series.length > 120) series.shift(); draw();
+      $('lastSeen').textContent = 'Lần cuối: ' + fmt(m.ts);
+    }
+    else if (m.type === 'command_update' && m.device_id === current) upsertCmd(m);
+  };
+}
+
+/* ---------- Quản trị ---------- */
+async function loadAdmin() { await Promise.all([loadUsers(), loadDevAdmin(), loadAudit()]); }
+
+async function loadUsers() {
+  usersCache = await api('/api/admin/users');
+  $('users').innerHTML = usersCache.map(u => `<tr>
+    <td>${esc(u.username)}</td><td><span class="tag">${ROLE[u.role]}</span></td>
+    <td>${u.active ? 'Hoạt động' : '<span class="err">Đã khóa</span>'}</td>
+    <td class="muted">${u.role === 'admin' ? 'Tất cả' : esc(u.devices.join(', ') || '—')}</td>
+    <td class="muted">${fmt(u.last_login)}</td>
+    <td style="white-space:nowrap"><button class="sec sm" data-edit="${u.id}">Sửa</button>
+      ${u.id === me.id ? '' : `<button class="danger sm" data-del="${u.id}">Xóa</button>`}</td></tr>`).join('');
+}
+$('users').onclick = async e => {
+  const ed = e.target.dataset.edit, del = e.target.dataset.del;
+  if (ed) openUserForm(usersCache.find(u => u.id == ed));
+  if (del) {
+    const u = usersCache.find(x => x.id == del);
+    if (!confirm(`Xóa người dùng "${u.username}"?`)) return;
+    try { await api('/api/admin/users/' + del, 'DELETE'); loadUsers(); loadAudit(); } catch (err) { alert(err.message); }
+  }
+};
+$('btnNewUser').onclick = () => openUserForm(null);
+$('ufCancel').onclick = () => { $('userForm').hidden = true; };
+$('ufRole').onchange = () => { $('ufDevWrap').hidden = $('ufRole').value === 'admin'; };
+
+function openUserForm(u) {
+  editingId = u ? u.id : null;
+  $('ufTitle').textContent = u ? 'Sửa người dùng: ' + u.username : 'Thêm người dùng';
+  $('ufName').value = u ? u.username : ''; $('ufName').disabled = !!u;
+  $('ufPass').value = ''; $('ufPass').placeholder = u ? 'Mật khẩu mới (bỏ trống nếu giữ nguyên)' : 'Mật khẩu (≥ 8 ký tự)';
+  $('ufRole').value = u ? u.role : 'viewer';
+  $('ufActive').checked = u ? u.active : true; $('ufActiveWrap').hidden = !u;
+  $('ufDevWrap').hidden = $('ufRole').value === 'admin';
+  const sel = new Set(u ? u.devices : []);
+  $('ufDevs').innerHTML = devList.length ? devList.map(d =>
+    `<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}> ${esc(d.name || d.id)}</label>`).join('')
+    : '<span class="muted">Chưa có thiết bị nào kết nối.</span>';
+  $('ufMsg').textContent = ''; $('userForm').hidden = false; $('userForm').scrollIntoView({ behavior: 'smooth' });
+}
+$('ufSave').onclick = async () => {
+  const devs = [...$('ufDevs').querySelectorAll('input:checked')].map(i => i.value);
+  const body = { role: $('ufRole').value, devices: devs };
+  try {
+    if (editingId) {
+      body.active = $('ufActive').checked;
+      if ($('ufPass').value) body.password = $('ufPass').value;
+      await api('/api/admin/users/' + editingId, 'PATCH', body);
+    } else {
+      body.username = $('ufName').value.trim(); body.password = $('ufPass').value;
+      await api('/api/admin/users', 'POST', body);
+    }
+    $('userForm').hidden = true; loadUsers(); loadAudit();
+  } catch (err) { $('ufMsg').textContent = err.message; }
+};
+
+async function loadDevAdmin() {
+  await loadDevices();
+  $('devAdmin').innerHTML = devList.map(d => `<tr>
+    <td>${esc(d.id)}</td>
+    <td><input data-name="${esc(d.id)}" value="${esc(d.name || '')}" placeholder="${esc(d.id)}" style="width:180px"></td>
+    <td><span class="dot ${online.has(d.id) ? 'on' : ''}"></span> ${online.has(d.id) ? 'online' : 'offline'}</td>
+    <td class="muted">${fmt(d.last_seen)}</td>
+    <td style="white-space:nowrap"><button class="sec sm" data-save="${esc(d.id)}">Lưu tên</button>
+      <button class="danger sm" data-rm="${esc(d.id)}">Xóa</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Chưa có thiết bị.</td></tr>';
+}
+$('devAdmin').onclick = async e => {
+  const save = e.target.dataset.save, rm = e.target.dataset.rm;
+  try {
+    if (save) {
+      const inp = [...$('devAdmin').querySelectorAll('input')].find(i => i.dataset.name === save);
+      await api('/api/admin/devices/' + encodeURIComponent(save), 'PATCH', { name: inp.value });
+      loadDevAdmin(); loadAudit();
+    }
+    if (rm && confirm(`Xóa thiết bị "${rm}" cùng toàn bộ dữ liệu và lịch sử lệnh?`)) {
+      await api('/api/admin/devices/' + encodeURIComponent(rm), 'DELETE'); loadDevAdmin(); loadAudit();
+    }
+  } catch (err) { alert(err.message); }
+};
+
+async function loadAudit() {
+  const rows = await api('/api/admin/audit?limit=100');
+  $('audit').innerHTML = rows.map(r => `<tr><td class="muted" style="white-space:nowrap">${fmt(r.ts)}</td><td>${esc(r.username)}</td><td>${esc(r.action)}</td><td class="muted">${esc(r.detail)}</td><td class="muted">${esc(r.ip)}</td></tr>`).join('');
+}
+$('btnAudit').onclick = loadAudit;
+
+/* ---------- Nạp firmware qua Web Serial ---------- */
+let catalog = null, selFw = null, fTransport = null, fLoader = null, fBusy = false, fChipOk = false;
+const fLog = t => { const el = $('fLog'); el.textContent += t + '\n'; el.scrollTop = el.scrollHeight; };
+const isLocalName = h => /^(localhost|127\.|\[?::1\]?$)/.test(h);
+
+function setFlashUi() {
+  $('fConnect').disabled = fBusy;
+  $('fFlash').disabled = fBusy || !fLoader || !fChipOk || !selFw;
+}
+
+async function initFlash() {
+  let msg = '';
+  if (!window.isSecureContext)
+    msg = 'Trang đang mở bằng HTTP qua địa chỉ ' + location.host + ' nên trình duyệt chặn Web Serial. Cách xử lý: (1) mở trang bằng http://localhost:' + (location.port || 80) + ' trên chính máy chạy Docker, hoặc (2) bật HTTPS (Caddy), hoặc (3) với Chrome/Edge, vào chrome://flags/#unsafely-treat-insecure-origin-as-secure, thêm ' + location.origin + ' rồi khởi động lại trình duyệt.';
+  else if (!('serial' in navigator))
+    msg = 'Trình duyệt này không hỗ trợ Web Serial. Hãy dùng Google Chrome hoặc Microsoft Edge bản desktop.';
+  $('flashEnv').hidden = !msg; $('flashEnv').textContent = msg;
+  $('fConnect').hidden = !!msg;
+  if (!catalog) {
+    try {
+      catalog = await (await fetch('/firmware/catalog.json', { cache: 'no-cache' })).json();
+      renderCatalog();
+      loadCfgDefaults();
+    } catch { $('fwList').textContent = 'Không tải được danh mục firmware (/firmware/catalog.json).'; }
+  }
+  setFlashUi();
+}
+
+function renderCatalog() {
+  $('fwList').innerHTML = catalog.firmwares.map(f => `
+    <label class="fw" data-id="${esc(f.id)}">
+      <div class="row"><input type="radio" name="fw" value="${esc(f.id)}" style="width:auto">
+        <b>${esc(f.name)}</b> <span class="tag">v${esc(f.version)}</span>
+        <span class="tag">${f.needsWifi ? 'Cần WiFi + Hub' : 'Chạy độc lập'}</span>
+        <span class="muted sp">${Math.round(f.size / 1024)} KB</span></div>
+      <div class="muted" style="margin-top:4px">${esc(f.description)}</div>
+      <div class="muted" style="font-size:12px">Mã nguồn: ${esc(f.source)}</div>
+    </label>`).join('');
+}
+$('fwList').onchange = e => {
+  selFw = catalog.firmwares.find(f => f.id === e.target.value) || null;
+  document.querySelectorAll('.fw').forEach(l => l.classList.toggle('sel', l.dataset.id === (selFw && selFw.id)));
+  $('cfgCard').hidden = !(selFw && selFw.needsWifi);
+  setFlashUi();
+};
+
+function loadCfgDefaults() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('hubFlashCfg') || '{}'); } catch {}
+  $('cSsid').value = saved.ssid || '';
+  $('cHost').value = saved.host || (isLocalName(location.hostname) ? '' : location.hostname);
+  $('cHost').placeholder = isLocalName(location.hostname) ? 'IP LAN của máy chạy Docker, vd 192.168.1.100' : '';
+  $('cPort').value = saved.port || location.port || (location.protocol === 'https:' ? 443 : 80);
+  $('cId').value = saved.id || 'esp32s3-01';
+  $('cRgb').value = saved.rgb_pin || 48;
+  $('cRelay').value = saved.relay_pin ?? 4;
+  $('cTls').checked = saved.tls ?? (location.protocol === 'https:');
+}
+
+async function readCfg() {
+  const c = {
+    ssid: $('cSsid').value.trim(), pass: $('cPass').value, host: $('cHost').value.trim(),
+    port: parseInt($('cPort').value), tls: $('cTls').checked, id: $('cId').value.trim(),
+    rgb_pin: parseInt($('cRgb').value), relay_pin: parseInt($('cRelay').value),
+  };
+  if (!c.ssid) throw new Error('Nhập tên WiFi (SSID)');
+  if (c.pass && (c.pass.length < 8 || c.pass.length > 63)) throw new Error('Mật khẩu WiFi phải từ 8 đến 63 ký tự (hoặc để trống nếu WiFi mở)');
+  if (!c.host) throw new Error('Nhập địa chỉ server');
+  if (isLocalName(c.host)) throw new Error('Địa chỉ server không được là localhost/127.0.0.1: ESP32 cần IP LAN hoặc tên miền của máy chạy server');
+  if (!(c.port >= 1 && c.port <= 65535)) throw new Error('Cổng không hợp lệ');
+  if (!/^[\w.-]{1,64}$/.test(c.id)) throw new Error('ID thiết bị chỉ gồm chữ, số, _ . - (tối đa 64 ký tự)');
+  if (!(c.relay_pin >= 0 && c.relay_pin <= 48) || [35, 36, 37].includes(c.relay_pin)) throw new Error('Chân relay không hợp lệ (GPIO35/36/37 dành cho PSRAM của N16R8)');
+  try { const { pass, ...keep } = c; localStorage.setItem('hubFlashCfg', JSON.stringify(keep)); } catch {}
+  c.token = (await api('/api/admin/provision')).token;
+  return c;
+}
+
+function buildCfgBlob(cfg) {
+  const json = new TextEncoder().encode(JSON.stringify(cfg));
+  if (json.length > 2000) throw new Error('Cấu hình quá dài');
+  const buf = new Uint8Array(catalog.config.size).fill(0xff);
+  buf.set(new TextEncoder().encode('HUBCFG1\n'), 0);
+  new DataView(buf.buffer).setUint32(8, json.length, true);
+  buf.set(json, 12);
+  return buf;
+}
+
+async function closeBoard() {
+  try { if (fTransport) await fTransport.disconnect(); } catch {}
+  fTransport = fLoader = null; fChipOk = false;
+}
+
+$('fConnect').onclick = async () => {
+  if (fBusy) return;
+  fBusy = true; setFlashUi(); $('fStatus').textContent = ''; $('fChip').textContent = 'Đang kết nối…';
+  try {
+    await closeBoard();
+    const esp = await import('/vendor/esptool.js');
+    const port = await navigator.serial.requestPort({});
+    fTransport = new esp.Transport(port, false);
+    fLoader = new esp.ESPLoader({
+      transport: fTransport, baudrate: parseInt($('fBaud').value), romBaudrate: 115200,
+      terminal: { clean() {}, writeLine: fLog, write() {} },
+    });
+    const chip = await fLoader.main();
+    let size = '?';
+    try { size = (await fLoader.detectFlashSize()) || '?'; } catch {}
+    fChipOk = /ESP32-S3/i.test(chip);
+    $('fChip').textContent = `${chip} · flash ${size}`;
+    fLog(`Đã kết nối: ${chip}, flash ${size}`);
+    if (!fChipOk) fLog('Chip này không phải ESP32-S3 — firmware trong danh mục chỉ dành cho ESP32-S3, đã khóa nút nạp.');
+    else if (size !== '16MB') fLog(`Cảnh báo: flash là ${size}, các firmware này dựng cho 16MB (N16R8).`);
+  } catch (e) {
+    await closeBoard();
+    $('fChip').textContent = '';
+    fLog('Lỗi kết nối: ' + (e.message || e) + '\nGợi ý: đóng các chương trình đang dùng cổng COM (Arduino IDE, Serial Monitor), thử cáp/cổng USB khác, hoặc giữ BOOT + nhấn RESET rồi thử lại.');
+  } finally { fBusy = false; setFlashUi(); }
+};
+
+$('fFlash').onclick = async () => {
+  if (fBusy || !fLoader || !fChipOk || !selFw) return;
+  let cfgBlob = null, devId = '';
+  try {
+    if (selFw.needsWifi) { const cfg = await readCfg(); devId = cfg.id; cfgBlob = buildCfgBlob(cfg); }
+  } catch (e) { return alert(e.message); }
+  if (!confirm(`Nạp "${selFw.name}" vào board?\nFirmware hiện có trên board sẽ bị ghi đè.`)) return;
+
+  fBusy = true; setFlashUi(); $('fLog').textContent = ''; $('fBar').style.width = '0';
+  try {
+    $('fStatus').textContent = 'Đang tải firmware…';
+    const bin = new Uint8Array(await (await fetch('/firmware/' + selFw.file, { cache: 'no-cache' })).arrayBuffer());
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bin))).map(b => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== selFw.sha256) throw new Error('Checksum firmware không khớp danh mục, đã hủy.');
+    const files = [{ data: bin, address: selFw.offset }], names = [selFw.file];
+    if (cfgBlob) { files.push({ data: cfgBlob, address: catalog.config.offset }); names.push('cấu hình'); }
+    fLog(`Nạp ${names.join(' + ')} (${Math.round(bin.length / 1024)} KB)…`);
+    await fLoader.writeFlash({
+      fileArray: files, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep',
+      eraseAll: $('fErase').checked, compress: true,
+      reportProgress: (i, written, total) => {
+        const pct = Math.round(written / total * 100);
+        $('fBar').style.width = pct + '%'; $('fStatus').textContent = `Đang nạp ${names[i]}: ${pct}%`;
+      },
+    });
+    fLog('Nạp xong, đang khởi động lại board…');
+    await fLoader.after('hard_reset');
+    await closeBoard();
+    $('fChip').textContent = ''; $('fStatus').textContent = 'Hoàn tất!';
+    fLog(selFw.needsWifi
+      ? `Xong. Board sẽ kết nối WiFi và xuất hiện ở tab Giám sát với ID "${devId}" sau vài giây.\nNếu rút/cắm lại cáp USB mà board không chạy, nhấn nút RESET.`
+      : 'Xong. LED RGB sẽ đổi màu; mở Serial Monitor (115200) để xem thông tin chip.');
+    api('/api/admin/flash-log', 'POST', { firmware: `${selFw.id} ${selFw.version}`, device_id: devId, chip: 'ESP32-S3' }).catch(() => {});
+  } catch (e) {
+    fLog('Lỗi: ' + (e.message || e)); $('fStatus').textContent = 'Thất bại';
+    await closeBoard(); $('fChip').textContent = 'Đã ngắt — bấm "Chọn cổng và kết nối" để thử lại';
+  } finally { fBusy = false; setFlashUi(); }
+};
+
+/* ---------- Khởi động ---------- */
+(async () => {
+  try { me = await api('/api/auth/me'); showApp(); } catch { showLogin(); }
+})();
+</script>
+</body>
+</html>

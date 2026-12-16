@@ -1,0 +1,5 @@
+.env
+node_modules/
+.pio/
+build/
+secrets.h
