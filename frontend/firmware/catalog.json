@@ -1,9 +1,67 @@
 {
-  "chip": "ESP32-S3",
-  "config": {
-    "offset": 6356992,
-    "size": 4096
-  },
+  "schema": 2,
+  "targets": [
+    {
+      "id": "esp32s3-n16r8",
+      "chip": "ESP32-S3",
+      "name": "ESP32-S3 N16R8 (flash 16MB, PSRAM OPI)",
+      "flash_mb": 16,
+      "psram": true,
+      "image_offset": 0,
+      "boot_offset": 0,
+      "app_offset": 65536,
+      "config_offset": 6356992,
+      "config_size": 4096
+    },
+    {
+      "id": "esp32s3",
+      "chip": "ESP32-S3",
+      "name": "ESP32-S3 khác (flash từ 4MB, không PSRAM)",
+      "flash_mb": 4,
+      "psram": false,
+      "image_offset": 0,
+      "boot_offset": 0,
+      "app_offset": 65536,
+      "config_offset": 3211264,
+      "config_size": 4096
+    },
+    {
+      "id": "esp32",
+      "chip": "ESP32",
+      "name": "ESP32 DevKit / WROOM / WROVER (flash từ 4MB)",
+      "flash_mb": 4,
+      "psram": false,
+      "image_offset": 0,
+      "boot_offset": 4096,
+      "app_offset": 65536,
+      "config_offset": 3211264,
+      "config_size": 4096
+    },
+    {
+      "id": "esp32s2",
+      "chip": "ESP32-S2",
+      "name": "ESP32-S2 (flash từ 4MB)",
+      "flash_mb": 4,
+      "psram": false,
+      "image_offset": 0,
+      "boot_offset": 4096,
+      "app_offset": 65536,
+      "config_offset": 3211264,
+      "config_size": 4096
+    },
+    {
+      "id": "esp32c3",
+      "chip": "ESP32-C3",
+      "name": "ESP32-C3 (flash từ 4MB)",
+      "flash_mb": 4,
+      "psram": false,
+      "image_offset": 0,
+      "boot_offset": 0,
+      "app_offset": 65536,
+      "config_offset": 3211264,
+      "config_size": 4096
+    }
+  ],
   "firmwares": [
     {
       "id": "blink-rgb",
@@ -11,10 +69,33 @@
       "version": "1.0.0",
       "needsWifi": false,
       "description": "Chạy độc lập, không cần WiFi: LED RGB đổi màu cầu vồng, in thông tin chip, flash và PSRAM ra Serial. Dùng để kiểm tra board và quá trình nạp.",
-      "file": "01_blink_rgb.merged.bin",
-      "offset": 0,
-      "size": 328800,
-      "sha256": "e67b5bc6bbbe4f8959003ed5b12a26c8931fde5d490adbc6ff534ac5b5722f91",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "01_blink_rgb.esp32s3-n16r8.bin",
+          "size": 727040,
+          "sha256": "daab500c4ae2a3b9b8aa45e5b97c92f4076821803759d2292bc5a2a1b7f5d43c"
+        },
+        "esp32s3": {
+          "file": "01_blink_rgb.esp32s3.bin",
+          "size": 723824,
+          "sha256": "eea22235e00deaf72ff6cd41bee34325dada17688fbef7f135b48c17856495f2"
+        },
+        "esp32": {
+          "file": "01_blink_rgb.esp32.bin",
+          "size": 791520,
+          "sha256": "d56b299085e70b2bc4b0a8898d1b12bb156a93699db58dc4943c7a90816c285d"
+        },
+        "esp32s2": {
+          "file": "01_blink_rgb.esp32s2.bin",
+          "size": 734752,
+          "sha256": "cd4bb9e5ddf97c2122e8ccaad209ea6c640d96e9ace4c4fea625274294221138"
+        },
+        "esp32c3": {
+          "file": "01_blink_rgb.esp32c3.bin",
+          "size": 767728,
+          "sha256": "c645064a10ab27003264b75a436b63cde23d4e849989e23873a89d58b84afe94"
+        }
+      },
       "source": "firmware/demos/01_blink_rgb/"
     },
     {
@@ -23,10 +104,33 @@
       "version": "1.0.0",
       "needsWifi": true,
       "description": "Gửi nhiệt độ chip, RSSI, heap, PSRAM, uptime lên Hub mỗi 5 giây. Nhận lệnh từ web: bật/tắt relay, đổi màu LED RGB, đổi chu kỳ gửi, khởi động lại.",
-      "file": "02_hub_basic.merged.bin",
-      "offset": 0,
-      "size": 893664,
-      "sha256": "26c5251ebd0dffc279624bd98fddfe224a31951d34d21609c8b2fe3966ae11fa",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "02_hub_basic.esp32s3-n16r8.bin",
+          "size": 896416,
+          "sha256": "94978f6561788206f5f2fed0662e0b29cd66689379a4ab85df8fc956bd3f1224"
+        },
+        "esp32s3": {
+          "file": "02_hub_basic.esp32s3.bin",
+          "size": 893168,
+          "sha256": "3618e0188e1af935766e754b6d7eef8c4556cd71468aca389346462bbfa6266d"
+        },
+        "esp32": {
+          "file": "02_hub_basic.esp32.bin",
+          "size": 963376,
+          "sha256": "09beb6f7d2cc83efaeaed9d8737e3eb151464d8e3255247b4d90daa8ee5573a9"
+        },
+        "esp32s2": {
+          "file": "02_hub_basic.esp32s2.bin",
+          "size": 906256,
+          "sha256": "f10cdfd6e51fe5d71c483b7051c25bfc14cdd62aaabf082e2ba4c6fbfc2adc00"
+        },
+        "esp32c3": {
+          "file": "02_hub_basic.esp32c3.bin",
+          "size": 944512,
+          "sha256": "b22c0f5c35164a7b6c00587323ad00a61baa098cebe45c5d992d39221d2f9318"
+        }
+      },
       "source": "firmware/demos/02_hub_basic/"
     },
     {
@@ -35,10 +139,33 @@
       "version": "1.0.0",
       "needsWifi": true,
       "description": "Quét WiFi xung quanh (tự động 30 giây một lần hoặc khi bấm lệnh scan) và gửi số mạng, mạng mạnh nhất lên Hub. Ví dụ về dữ liệu riêng và lệnh riêng.",
-      "file": "03_hub_wifi_scan.merged.bin",
-      "offset": 0,
-      "size": 890768,
-      "sha256": "40615e169b3ee8eeb29ad5a926a25cc82ec250da811381201f25eb8c7467affe",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "03_hub_wifi_scan.esp32s3-n16r8.bin",
+          "size": 897536,
+          "sha256": "70f7290b8a025da4a67deaa5ee78d8031319ba755251885e0a9f684ed51a11c2"
+        },
+        "esp32s3": {
+          "file": "03_hub_wifi_scan.esp32s3.bin",
+          "size": 894304,
+          "sha256": "3d64dd51f5e1e0a4b061782dc9be00c66842c420cca20901371f0dfe3c73de95"
+        },
+        "esp32": {
+          "file": "03_hub_wifi_scan.esp32.bin",
+          "size": 964480,
+          "sha256": "9a352dcc3c3a5d0c4961000562a58df62643cd08d1a3c3da513b97707f75974e"
+        },
+        "esp32s2": {
+          "file": "03_hub_wifi_scan.esp32s2.bin",
+          "size": 907216,
+          "sha256": "f58e8554f9ae74efb7a9575f6aafe2d07da9d2b72f9d81b7d63b96c977ab254a"
+        },
+        "esp32c3": {
+          "file": "03_hub_wifi_scan.esp32c3.bin",
+          "size": 946128,
+          "sha256": "c9ec1ceb9b4b8ce0a74505b6a084a0c68a7396b4b6abd00d38ce9e74a20a88d2"
+        }
+      },
       "source": "firmware/demos/03_hub_wifi_scan/"
     }
   ]

@@ -1,6 +1,5 @@
 # Name,    Type, SubType, Offset,   Size,     Flags
-# Bảng phân vùng cho ESP32-S3 N16R8 (flash 16MB). Phân vùng "hubcfg" chứa cấu hình WiFi/server
-# do trang web ghi vào lúc nạp firmware.
+# Bảng phân vùng cho board flash 16MB (vd ESP32-S3 N16R8). "hubcfg" chứa cấu hình do trang web ghi.
 nvs,       data, nvs,     0x9000,   0x5000,
 otadata,   data, ota,     0xe000,   0x2000,
 app0,      app,  ota_0,   0x10000,  0x300000,

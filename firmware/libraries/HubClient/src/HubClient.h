@@ -5,7 +5,7 @@
 #include "HubConfig.h"
 
 /*
- * Client WebSocket 2 chiều tới ESP32 Hub.
+ * Client WebSocket 2 chiều tới ESP32 Hub (ESP32 / S2 / S3 / C3).
  *   - Tự kết nối WiFi + WebSocket, tự kết nối lại, ping/pong phát hiện rớt mạng.
  *   - Tự gửi telemetry định kỳ (rssi, heap, psram, uptime, temp) + dữ liệu riêng của demo.
  *   - Nhận lệnh từ server, trả ack. Lệnh "interval" và "reboot" đã được xử lý sẵn.
@@ -75,6 +75,9 @@ class HubClient {
     d["type"] = "hello";
     JsonObject i = d["info"].to<JsonObject>();
     i["chip"] = ESP.getChipModel();
+    i["chip_rev"] = (int)ESP.getChipRevision();
+    i["cores"] = (int)ESP.getChipCores();
+    i["mac"] = WiFi.macAddress();
     i["flash_mb"] = ESP.getFlashChipSize() / 1048576;
     i["psram_mb"] = ESP.getPsramSize() / 1048576;
     i["ip"] = WiFi.localIP().toString();

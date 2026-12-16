@@ -29,36 +29,62 @@ Web server Docker Compose kết nối 2 chiều với ESP32-S3 N16R8.
     docker compose exec backend node cli.js reset-password admin MatKhauMoi123
 
 ## Nạp firmware ngay trên web (tab "Nạp firmware", chỉ admin)
-1. Cắm ESP32-S3 vào máy đang mở trang web bằng cáp USB (dữ liệu).
-2. Mở tab **Nạp firmware** → *Chọn cổng và kết nối* → chọn firmware demo → điền WiFi và địa chỉ server → *Nạp firmware*.
-3. WiFi, địa chỉ server, token, ID thiết bị được ghi vào phân vùng `hubcfg` của flash, nên **không cần sửa code hay biên dịch lại**.
-   Board khởi động xong sẽ tự xuất hiện ở tab Giám sát.
+Hỗ trợ **ESP32, ESP32-S2, ESP32-S3 và ESP32-C3**. Trang tự nhận dạng chip, dung lượng flash và PSRAM, rồi chọn đúng bản dựng.
+
+1. Cắm board vào máy đang mở trang web bằng cáp USB (có dữ liệu).
+2. Mở tab **Nạp firmware** → *Chọn cổng và kết nối*. Trang hiện chip, flash, PSRAM, MAC.
+3. Chọn nguồn firmware:
+   - **Firmware demo có sẵn:** kiểm tra lại "Loại board" (tự chọn theo chip), chọn demo, điền WiFi, địa chỉ server, ID thiết bị, chân LED/relay.
+   - **File .bin của bạn:** chọn một hoặc nhiều file. Trang tự đoán loại file (ảnh gộp, bootloader, partitions, app) từ nội dung và tên file rồi điền địa chỉ theo chip. Địa chỉ sửa được, phải chia hết cho 0x1000.
+4. Bấm *Nạp firmware*. Ngoài ra có nút *Khởi động lại board* và *Xóa toàn bộ flash*.
+
+WiFi, địa chỉ server, token, ID thiết bị được ghi vào phân vùng `hubcfg` trong flash khi nạp demo, nên **không cần sửa code hay biên dịch lại**. Board khởi động xong sẽ tự xuất hiện ở tab Giám sát, kèm loại chip và firmware.
+
+Các lớp bảo vệ khi nạp:
+- Kiểm tra SHA-256 của demo trước khi nạp.
+- Từ chối ảnh dành cho chip khác (đọc mã chip trong header ảnh), file không phải ảnh firmware ESP32 (thiếu byte 0xE9), ảnh vượt dung lượng flash hoặc chồng lên nhau.
+- Chặn chân GPIO không dùng được: chân nối flash/PSRAM, chân chỉ đọc của ESP32 (34-39), chân PSRAM octal của S3 N16R8 (35-37).
+- Firmware tùy chọn không ghi cấu hình Hub, vì bảng phân vùng do bạn quyết định.
 
 Yêu cầu: Chrome hoặc Edge bản desktop. Web Serial chỉ chạy trên **HTTPS hoặc `http://localhost`**. Nếu mở bằng `http://IP-LAN:8080` thì trình duyệt sẽ chặn. Có ba cách xử lý:
 - mở trang bằng `http://localhost:8080` trên chính máy chạy Docker (ô địa chỉ server vẫn phải nhập IP LAN, không dùng localhost);
 - bật HTTPS với Caddy (khi đưa lên tên miền);
 - hoặc thêm địa chỉ vào `chrome://flags/#unsafely-treat-insecure-origin-as-secure`.
 
+Các dòng chip khác (C6, H2, P4...) chưa có demo dựng sẵn, nhưng vẫn nạp được file .bin của bạn.
+
+### Các loại board dựng sẵn
+| Loại board | Flash | PSRAM | Ghi chú |
+|---|---|---|---|
+| ESP32-S3 N16R8 | 16MB | OPI | Chọn tự động khi chip có PSRAM và flash 16MB |
+| ESP32-S3 khác | từ 4MB | không | N4, N8... |
+| ESP32 (DevKit/WROOM/WROVER) | từ 4MB | không | LED thường GPIO2 |
+| ESP32-S2 | từ 4MB | không | LED RGB GPIO18 (Saola-1) |
+| ESP32-C3 | từ 4MB | không | LED RGB GPIO8 (DevKitM-1); board dùng LED thường thì chọn "LED thường" |
+
+Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4MB đầu.
+
 ### Firmware demo (thư mục `firmware/demos`)
 | Demo | Nội dung |
 |---|---|
-| `01_blink_rgb` | Chạy độc lập, LED RGB cầu vồng, in thông tin chip/PSRAM ra Serial |
+| `01_blink_rgb` | Chạy độc lập: LED RGB cầu vồng (hoặc LED thường nhấp nháy), in thông tin chip/PSRAM/MAC ra Serial |
 | `02_hub_basic` | Telemetry (nhiệt độ chip, RSSI, heap, PSRAM, uptime) + lệnh relay, rgb, interval, reboot |
 | `03_hub_wifi_scan` | Quét WiFi nền, gửi số mạng/mạng mạnh nhất; ví dụ dữ liệu và lệnh riêng (`scan`) |
 
-Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`).
-File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json`.
+Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
+File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (15 file: 3 demo x 5 loại board).
 
-### Tự sửa / thêm demo
+### Tự sửa / thêm demo hoặc thêm loại board
 1. Cài `arduino-cli`, core `esp32:esp32`, thư viện `WebSockets` (Links2004) và `ArduinoJson` v7, `pip install esptool`.
-2. Sửa hoặc thêm thư mục trong `firmware/demos/<tên>/` gồm `<tên>.ino`, `partitions.csv` (copy từ demo có sẵn, giữ phân vùng `hubcfg` ở 0x610000) và `demo.json`.
-3. Chạy `firmware/build.sh`: biên dịch, gộp thành ảnh flash đầy đủ và cập nhật `frontend/firmware/catalog.json`. Tải lại trang web là thấy firmware mới.
+2. Sửa hoặc thêm thư mục trong `firmware/demos/<tên>/` gồm `<tên>.ino` và `demo.json`. Bảng phân vùng được script tự gắn từ `firmware/layouts/` (có sẵn phân vùng `hubcfg`).
+3. Chạy `python3 firmware/build.py` (hoặc `--targets esp32c3 --demos 02_hub_basic` để dựng một phần). Script biên dịch, gộp ảnh flash đầy đủ và cập nhật `frontend/firmware/catalog.json`. Tải lại trang web là thấy firmware mới.
+4. Thêm loại board mới: thêm một dòng vào `TARGETS` trong `build.py` (FQBN, chip, địa chỉ bootloader, bảng phân vùng).
 
-Bản dựng sẵn được biên dịch với core ESP32 Arduino 2.0.9, tùy chọn: ESP32S3 Dev Module, Flash 16MB, PSRAM OPI, USB CDC On Boot. Mã nguồn cũng biên dịch được trên core 3.x.
+Bản dựng sẵn được biên dịch với core ESP32 Arduino 2.0.9, WebSockets 2.7.3 và ArduinoJson 7.4.2.
 
 ## Giao thức JSON
 ESP32 → server:
-- `{"type":"hello","info":{"chip","flash_mb","psram_mb","ip","fw","fw_ver"}}`
+- `{"type":"hello","info":{"chip","chip_rev","cores","mac","flash_mb","psram_mb","ip","fw","fw_ver"}}`
 - `{"type":"telemetry","data":{"temp":..,"rssi":..}}`
 - `{"type":"ack","id":<id lệnh>,"ok":true}`
 

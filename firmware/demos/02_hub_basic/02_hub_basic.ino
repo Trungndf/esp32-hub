@@ -1,6 +1,6 @@
 /*
  * Demo 2 - Hub Basic
- * Kết nối 2 chiều với ESP32 Hub:
+ * Kết nối 2 chiều với ESP32 Hub (ESP32 / S2 / S3 / C3):
  *   ESP32 -> Server : telemetry (nhiệt độ chip, rssi, heap, psram, uptime, relay)
  *   Server -> ESP32 : lệnh relay {on}, rgb {r,g,b}, interval {ms}, reboot
  * Cấu hình WiFi/server do trang web ghi vào phân vùng "hubcfg" lúc nạp.
@@ -21,7 +21,7 @@ void setup() {
 
   pinMode(hub.cfg.relayPin, OUTPUT);
   digitalWrite(hub.cfg.relayPin, LOW);
-  neopixelWrite(hub.cfg.rgbPin, 0, 0, 20);   // xanh dương nhạt: đang kết nối
+  hubLed(hub.cfg, 0, 0, 20);   // xanh dương nhạt: đang kết nối
 
   hub.onTelemetry([](JsonObject t) { t["relay"] = relayState; });
 
@@ -32,7 +32,7 @@ void setup() {
       return true;
     }
     if (cmd == "rgb") {
-      neopixelWrite(hub.cfg.rgbPin, p["r"] | 0, p["g"] | 0, p["b"] | 0);
+      hubLed(hub.cfg, p["r"] | 0, p["g"] | 0, p["b"] | 0);
       return true;
     }
     msg = "lenh khong ho tro";
@@ -45,7 +45,7 @@ void loop() {
     static uint32_t t = 0; static bool on = false;
     if (millis() - t > 500) {
       t = millis(); on = !on;
-      neopixelWrite(48, on ? 30 : 0, 0, 0);
+      hubLed(hub.cfg, on ? 30 : 0, 0, 0);
       if (!on) Serial.println("[hub] Chua co cau hinh WiFi/server. Hay nap lai bang trang web Hub (muc Nap firmware).");
     }
     return;

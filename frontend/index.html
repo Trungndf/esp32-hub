@@ -49,6 +49,9 @@
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }
   .grid2 label { display:block; font-size:13px; color:var(--muted); margin-bottom:2px }
   .grid2 input, .grid2 select { width:100% }
+  .grid2 label.chk { display:flex; align-items:center; gap:6px; color:var(--text); font-size:14px; margin:6px 0 0 }
+  .grid2 label.chk input { width:auto }
+  pre.log:empty { display:none }
   .chk { display:inline-flex; gap:5px; align-items:center; margin-right:12px }
 </style>
 </head>
@@ -140,15 +143,41 @@
     <div class="card warnbox" id="flashEnv" hidden></div>
     <div class="card">
       <h2>1. Kết nối board qua USB</h2>
-      <p class="muted" style="margin-top:0">Cắm cáp USB (có dữ liệu) vào ESP32-S3. Nếu không kết nối được: giữ nút BOOT, nhấn RESET rồi thả BOOT để vào chế độ nạp, sau đó thử lại.</p>
+      <p class="muted" style="margin-top:0">Hỗ trợ ESP32, ESP32-S2, ESP32-S3, ESP32-C3 (các dòng khác nạp được ở chế độ "File .bin của bạn"). Cắm cáp USB có dữ liệu. Nếu không kết nối được: giữ nút BOOT, nhấn RESET rồi thả BOOT để vào chế độ nạp, sau đó thử lại.</p>
       <div class="row">
         <label>Tốc độ nạp:</label>
         <select id="fBaud"><option value="115200">115200</option><option value="460800" selected>460800</option><option value="921600">921600</option></select>
         <button id="fConnect">Chọn cổng và kết nối</button>
-        <span id="fChip" class="muted"></span>
+        <button class="sec" id="fReset" hidden>Khởi động lại board</button>
+        <button class="sec" id="fEraseOnly" hidden>Xóa toàn bộ flash</button>
+      </div>
+      <div id="fChip" class="muted" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Chọn nguồn firmware</h2>
+      <div class="row" style="margin-bottom:10px">
+        <label class="chk"><input type="radio" name="fMode" value="demo" checked> Firmware demo có sẵn</label>
+        <label class="chk"><input type="radio" name="fMode" value="custom"> File .bin của bạn</label>
+      </div>
+
+      <div id="demoBox">
+        <div class="row" style="margin-bottom:10px">
+          <label>Loại board:</label>
+          <select id="fTarget" style="min-width:260px"></select>
+          <span class="muted" id="fTargetHint"></span>
+        </div>
+        <div id="fwList" class="muted">Đang tải danh mục…</div>
+      </div>
+
+      <div id="customBox" hidden>
+        <p class="muted" style="margin-top:0">Chọn một hoặc nhiều file .bin. Địa chỉ được gợi ý theo tên file và dòng chip đang kết nối; bạn có thể sửa. Địa chỉ phải chia hết cho 0x1000. Ảnh gộp (merged) nạp ở 0x0. Bộ ba Arduino/PlatformIO gồm bootloader, partitions, app thì nạp ở các địa chỉ riêng.</p>
+        <div id="fRows"></div>
+        <button class="sec sm" id="fAddRow">+ Thêm file</button>
+        <p class="muted" style="margin-bottom:0">Firmware tùy chọn không được ghi cấu hình Hub (WiFi/server/token) vì bảng phân vùng do bạn quyết định.</p>
       </div>
     </div>
-    <div class="card"><h2>2. Chọn firmware</h2><div id="fwList" class="muted">Đang tải danh mục…</div></div>
+
     <div class="card" id="cfgCard" hidden>
       <h2>3. Cấu hình ghi vào board (không cần biên dịch lại)</h2>
       <div class="grid2">
@@ -156,13 +185,15 @@
         <div><label>Mật khẩu WiFi</label><input id="cPass" type="password" maxlength="63" autocomplete="new-password"></div>
         <div><label>Địa chỉ server (IP LAN hoặc tên miền)</label><input id="cHost" autocomplete="off"></div>
         <div><label>Cổng</label><input id="cPort" type="number" min="1" max="65535"></div>
-        <div><label>ID thiết bị</label><input id="cId" maxlength="64" value="esp32s3-01" autocomplete="off"></div>
-        <div><label>Chân LED RGB onboard</label><select id="cRgb"><option value="48">GPIO48 (board v1.0)</option><option value="38">GPIO38 (board v1.1)</option></select></div>
+        <div><label>ID thiết bị (duy nhất cho mỗi board)</label><input id="cId" maxlength="64" value="esp32-01" autocomplete="off"></div>
+        <div><label>Loại LED onboard</label><select id="cLedType"><option value="auto">Tự động theo chip</option><option value="rgb">LED RGB (WS2812)</option><option value="plain">LED thường (bật/tắt)</option></select></div>
+        <div><label>Chân LED onboard</label><input id="cLedPin" type="number" min="0" max="48" placeholder="mặc định"><span class="muted" id="cLedHint" style="font-size:12px"></span></div>
         <div><label>Chân relay / LED ngoài</label><input id="cRelay" type="number" min="0" max="48" value="4"></div>
         <div><label>&nbsp;</label><label class="chk" style="color:var(--text)"><input type="checkbox" id="cTls"> Dùng TLS (wss://, khi server có HTTPS)</label></div>
       </div>
       <p class="muted" style="margin-bottom:0">Token thiết bị được lấy tự động từ server (chỉ quản trị viên). Mật khẩu WiFi không được lưu trên trình duyệt.</p>
     </div>
+
     <div class="card">
       <h2>4. Nạp</h2>
       <div class="row">
@@ -203,7 +234,7 @@
 
     <div class="card">
       <h2>Thiết bị</h2>
-      <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Chip / firmware</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
     </div>
 
     <div class="card">
@@ -290,7 +321,7 @@ async function selectDevice(id) {
   $('stats').innerHTML = '';
   if (d && d.last_data) renderStats(d.last_data);
   $('lastSeen').textContent = d && d.last_seen ? 'Lần cuối: ' + fmt(d.last_seen) : '';
-  $('devFw').textContent = d && d.info && d.info.fw ? `· firmware ${d.info.fw} ${d.info.fw_ver || ''}` : '';
+  $('devFw').textContent = d && d.info ? [d.info.chip && ('· ' + d.info.chip + (d.info.chip_rev !== undefined ? ' rev' + d.info.chip_rev : '')), d.info.fw && ('firmware ' + d.info.fw + ' ' + (d.info.fw_ver || '')), d.info.ip].filter(Boolean).join(' · ') : '';
   updateOnline();
   const t = await api('/api/telemetry?device=' + encodeURIComponent(id) + '&limit=120');
   series = t.map(r => ({ ts: r.ts, v: r.data.temp }));
@@ -440,11 +471,12 @@ async function loadDevAdmin() {
   $('devAdmin').innerHTML = devList.map(d => `<tr>
     <td>${esc(d.id)}</td>
     <td><input data-name="${esc(d.id)}" value="${esc(d.name || '')}" placeholder="${esc(d.id)}" style="width:180px"></td>
+    <td class="muted">${esc(d.info && d.info.chip || '—')}${d.info && d.info.fw ? ' · ' + esc(d.info.fw) : ''}</td>
     <td><span class="dot ${online.has(d.id) ? 'on' : ''}"></span> ${online.has(d.id) ? 'online' : 'offline'}</td>
     <td class="muted">${fmt(d.last_seen)}</td>
     <td style="white-space:nowrap"><button class="sec sm" data-save="${esc(d.id)}">Lưu tên</button>
       <button class="danger sm" data-rm="${esc(d.id)}">Xóa</button></td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">Chưa có thiết bị.</td></tr>';
+    || '<tr><td colspan="6" class="muted">Chưa có thiết bị.</td></tr>';
 }
 $('devAdmin').onclick = async e => {
   const save = e.target.dataset.save, rm = e.target.dataset.rm;
@@ -467,13 +499,113 @@ async function loadAudit() {
 $('btnAudit').onclick = loadAudit;
 
 /* ---------- Nạp firmware qua Web Serial ---------- */
-let catalog = null, selFw = null, fTransport = null, fLoader = null, fBusy = false, fChipOk = false;
+// Dữ liệu theo dòng chip (dùng để gợi ý địa chỉ, kiểm tra file và chân GPIO)
+const BOOT_OFF  = { 'ESP32': 0x1000, 'ESP32-S2': 0x1000, 'ESP32-S3': 0x0, 'ESP32-C3': 0x0, 'ESP32-C6': 0x0, 'ESP32-H2': 0x0 };
+const CHIP_ID   = { 'ESP32': 0, 'ESP32-S2': 2, 'ESP32-C3': 5, 'ESP32-S3': 9, 'ESP32-C6': 13, 'ESP32-H2': 16 };
+const CHIP_LED  = { 'ESP32': { pin: 2, rgb: false, hint: 'LED thường thường ở GPIO2' },
+                    'ESP32-S2': { pin: 18, rgb: true, hint: 'Saola-1: LED RGB ở GPIO18' },
+                    'ESP32-S3': { pin: 48, rgb: true, hint: 'GPIO48 (board v1.0) hoặc GPIO38 (v1.1)' },
+                    'ESP32-C3': { pin: 8, rgb: true, hint: 'DevKitM-1: GPIO8 (board mini thường dùng LED thường)' } };
+const CHIP_MAXPIN = { 'ESP32': 39, 'ESP32-S2': 46, 'ESP32-S3': 48, 'ESP32-C3': 21 };
+const hex = n => '0x' + n.toString(16).toUpperCase();
+
+// Trả về lý do nếu chân GPIO không dùng được để xuất tín hiệu; chuỗi rỗng nếu hợp lệ
+function pinProblem(chip, target, pin) {
+  if (!Number.isInteger(pin) || pin < 0 || pin > (CHIP_MAXPIN[chip] ?? 48)) return `GPIO${pin} không tồn tại trên ${chip}`;
+  const rng = (a, b) => pin >= a && pin <= b;
+  if (chip === 'ESP32') {
+    if (rng(6, 11)) return `GPIO${pin} nối với flash, không được dùng`;
+    if ([34, 35, 36, 39].includes(pin)) return `GPIO${pin} chỉ đọc (input-only), không điều khiển được relay/LED`;
+  }
+  if (chip === 'ESP32-S2' && rng(26, 32)) return `GPIO${pin} nối với flash/PSRAM`;
+  if (chip === 'ESP32-S3') {
+    if (rng(26, 32)) return `GPIO${pin} nối với flash/PSRAM`;
+    if (target && target.psram && rng(35, 37)) return `GPIO${pin} dành cho PSRAM octal (N16R8)`;
+  }
+  if (chip === 'ESP32-C3' && rng(12, 17)) return `GPIO${pin} nối với flash`;
+  return '';
+}
+
+// Chọn loại board phù hợp nhất với chip đã nhận dạng (flash không vượt dung lượng thật; cần PSRAM thì mới chọn bản PSRAM)
+function pickTarget(targets, chip, flashMB, hasPsram) {
+  const c = targets.filter(t => t.chip === chip);
+  if (!c.length) return null;
+  const fit = c.filter(t => !flashMB || t.flash_mb <= flashMB);
+  const pool = (fit.length ? fit : c).filter(t => !t.psram || hasPsram);
+  return (pool.length ? pool : c).slice().sort((a, b) => b.flash_mb - a.flash_mb)[0];
+}
+
+// Gợi ý loại file (preset) theo tên file
+function guessPreset(name) {
+  if (/merged|factory|full|all[-_]?in[-_]?one/i.test(name)) return 'merged';
+  if (/boot_app0/i.test(name)) return 'bootapp0';
+  if (/bootloader/i.test(name)) return 'boot';
+  if (/partition/i.test(name)) return 'ptable';
+  return 'app';
+}
+// Đoán loại file theo nội dung: ảnh gộp có bảng phân vùng (byte AA 50) tại 0x8000; nếu không thì đoán theo tên
+async function sniffPreset(file) {
+  try {
+    if (file.size >= 0x8002) {
+      const b = new Uint8Array(await file.slice(0x8000, 0x8002).arrayBuffer());
+      if (b[0] === 0xAA && b[1] === 0x50) return 'merged';
+    }
+  } catch {}
+  return guessPreset(file.name);
+}
+function presetAddr(preset, chip) {
+  return { merged: 0, boot: BOOT_OFF[chip] ?? 0x1000, ptable: 0x8000, bootapp0: 0xE000, app: 0x10000 }[preset];
+}
+function parseAddr(s) {
+  s = String(s).trim();
+  if (!/^(0x[0-9a-f]+|\d+)$/i.test(s)) return NaN;
+  return Number(s);
+}
+// Kiểm tra ảnh firmware (byte magic 0xE9 + mã chip trong header). Trả về chuỗi lỗi hoặc ''.
+function checkImage(data, addr, chip) {
+  const boot = BOOT_OFF[chip] ?? 0x1000;
+  const idName = id => Object.keys(CHIP_ID).find(k => CHIP_ID[k] === id) || 'chip khác (mã ' + id + ')';
+  const idAt = at => data[at + 12] | (data[at + 13] << 8);
+  let at = -1;
+  if (addr === 0) {                          // ảnh gộp: header nằm ở vị trí bootloader (0x0 hoặc 0x1000 tùy chip)
+    at = boot;
+    if (data[at] !== 0xE9) {                 // thử vị trí của dòng chip khác để báo lỗi đúng nguyên nhân
+      for (const alt of [0x0, 0x1000]) {
+        if (alt !== at && data.length >= alt + 14 && data[alt] === 0xE9 && idAt(alt) !== CHIP_ID[chip])
+          return `ảnh dành cho ${idName(idAt(alt))}, nhưng board đang kết nối là ${chip}`;
+      }
+    }
+  } else if (addr === boot || addr === 0x10000) at = 0;
+  if (at < 0) return '';
+  if (data.length < at + 14) return 'file quá nhỏ để là ảnh firmware';
+  if (data[at] !== 0xE9) return `không phải ảnh firmware ESP32 (thiếu byte nhận dạng 0xE9 tại offset ${hex(at)})`;
+  if (CHIP_ID[chip] !== undefined && idAt(at) !== CHIP_ID[chip])
+    return `ảnh dành cho ${idName(idAt(at))}, nhưng board đang kết nối là ${chip}`;
+  return '';
+}
+function parseChipName(desc) {
+  const m = /^(ESP32-(?:S2|S3|C2|C3|C5|C6|H2|P4))/.exec(desc || '') || /^(ESP32)/.exec(desc || '');
+  return m ? m[1] : '';
+}
+
+let catalog = null, selFw = null, selTarget = null, fTransport = null, fLoader = null, fBusy = false;
+let fInfo = null;   // { chip, desc, flashMB, hasPsram, mac }
 const fLog = t => { const el = $('fLog'); el.textContent += t + '\n'; el.scrollTop = el.scrollHeight; };
 const isLocalName = h => /^(localhost|127\.|\[?::1\]?$)/.test(h);
+const fMode = () => document.querySelector('input[name=fMode]:checked').value;
 
 function setFlashUi() {
+  const connected = !!(fLoader && fInfo);
   $('fConnect').disabled = fBusy;
-  $('fFlash').disabled = fBusy || !fLoader || !fChipOk || !selFw;
+  $('fReset').hidden = $('fEraseOnly').hidden = !connected;
+  $('fReset').disabled = $('fEraseOnly').disabled = fBusy;
+  const demo = fMode() === 'demo';
+  $('demoBox').hidden = !demo; $('customBox').hidden = demo;
+  $('cfgCard').hidden = !(demo && selFw && selFw.needsWifi && selTarget);
+  let ok = connected && !fBusy;
+  if (ok && demo) ok = !!(selFw && selTarget && selFw.builds[selTarget.id]);
+  if (ok && !demo) ok = $('fRows').children.length > 0;
+  $('fFlash').disabled = !ok;
 }
 
 async function initFlash() {
@@ -487,31 +619,94 @@ async function initFlash() {
   if (!catalog) {
     try {
       catalog = await (await fetch('/firmware/catalog.json', { cache: 'no-cache' })).json();
-      renderCatalog();
-      loadCfgDefaults();
-    } catch { $('fwList').textContent = 'Không tải được danh mục firmware (/firmware/catalog.json).'; }
+      if (catalog.schema !== 2) throw new Error('catalog cũ');
+      renderTargets(); renderCatalog(); loadCfgDefaults();
+      if (!$('fRows').children.length) addRow();
+    } catch { $('fwList').textContent = 'Không tải được danh mục firmware (/firmware/catalog.json). Hãy chạy lại firmware/build.py.'; }
   }
   setFlashUi();
 }
 
+/* --- Loại board + danh sách demo --- */
+function renderTargets() {
+  const chip = fInfo && fInfo.chip;
+  const list = catalog.targets.filter(t => !chip || t.chip === chip);
+  $('fTarget').innerHTML = list.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');
+  if (chip && !list.length) {
+    $('fTarget').innerHTML = '<option value="">(chưa có bản dựng cho ' + esc(chip) + ')</option>';
+    selTarget = null;
+    $('fTargetHint').textContent = 'Chip này chưa có firmware dựng sẵn. Hãy dùng chế độ "File .bin của bạn".';
+    renderCatalog(); updateLedHints(); setFlashUi();
+    return;
+  }
+  const pick = chip ? pickTarget(catalog.targets, chip, fInfo.flashMB, fInfo.hasPsram) : list[0];
+  if (pick) $('fTarget').value = pick.id;
+  onTargetChange();
+}
+function onTargetChange() {
+  selTarget = catalog.targets.find(t => t.id === $('fTarget').value) || null;
+  $('fTargetHint').textContent = selTarget && selTarget.psram
+    ? 'Bản này bật PSRAM octal: chỉ chọn nếu board có PSRAM (N16R8, N8R8...). Board không có PSRAM hãy chọn bản "không PSRAM".'
+    : '';
+  renderCatalog(); updateLedHints(); setFlashUi();
+}
+$('fTarget').onchange = onTargetChange;
+
 function renderCatalog() {
-  $('fwList').innerHTML = catalog.firmwares.map(f => `
-    <label class="fw" data-id="${esc(f.id)}">
-      <div class="row"><input type="radio" name="fw" value="${esc(f.id)}" style="width:auto">
+  $('fwList').innerHTML = catalog.firmwares.map(f => {
+    const b = selTarget && f.builds[selTarget.id];
+    return `
+    <label class="fw ${b ? '' : 'disabled'}" data-id="${esc(f.id)}" style="${b ? '' : 'opacity:.5;cursor:not-allowed'}">
+      <div class="row"><input type="radio" name="fw" value="${esc(f.id)}" style="width:auto" ${b ? '' : 'disabled'} ${selFw && selFw.id === f.id && b ? 'checked' : ''}>
         <b>${esc(f.name)}</b> <span class="tag">v${esc(f.version)}</span>
         <span class="tag">${f.needsWifi ? 'Cần WiFi + Hub' : 'Chạy độc lập'}</span>
-        <span class="muted sp">${Math.round(f.size / 1024)} KB</span></div>
+        <span class="muted sp">${b ? Math.round(b.size / 1024) + ' KB' : 'chưa có bản dựng cho board này'}</span></div>
       <div class="muted" style="margin-top:4px">${esc(f.description)}</div>
       <div class="muted" style="font-size:12px">Mã nguồn: ${esc(f.source)}</div>
-    </label>`).join('');
+    </label>`;
+  }).join('');
+  if (selFw && !(selTarget && selFw.builds[selTarget.id])) selFw = null;
+  document.querySelectorAll('.fw').forEach(l => l.classList.toggle('sel', !!selFw && l.dataset.id === selFw.id));
 }
 $('fwList').onchange = e => {
   selFw = catalog.firmwares.find(f => f.id === e.target.value) || null;
-  document.querySelectorAll('.fw').forEach(l => l.classList.toggle('sel', l.dataset.id === (selFw && selFw.id)));
-  $('cfgCard').hidden = !(selFw && selFw.needsWifi);
+  document.querySelectorAll('.fw').forEach(l => l.classList.toggle('sel', !!selFw && l.dataset.id === selFw.id));
   setFlashUi();
 };
+document.querySelectorAll('input[name=fMode]').forEach(r => r.onchange = setFlashUi);
 
+/* --- Chế độ file .bin tùy chọn --- */
+const PRESETS = [['merged', 'Ảnh gộp (merged)'], ['boot', 'Bootloader'], ['ptable', 'Bảng phân vùng'], ['bootapp0', 'boot_app0'], ['app', 'Ứng dụng (app)'], ['custom', 'Địa chỉ tùy chọn']];
+function addRow() {
+  const div = document.createElement('div');
+  div.className = 'row'; div.style.marginBottom = '8px';
+  div.innerHTML = `<input type="file" accept=".bin,application/octet-stream" class="rf">
+    <select class="rp">${PRESETS.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select>
+    <input class="ra" style="width:110px" placeholder="0x10000" value="0x10000">
+    <button class="sec sm rx" title="Bỏ dòng này">✕</button>`;
+  $('fRows').appendChild(div);
+  const rp = div.querySelector('.rp'), ra = div.querySelector('.ra');
+  rp.value = 'app';
+  rp.onchange = () => { if (rp.value !== 'custom') ra.value = hex(presetAddr(rp.value, fInfo ? fInfo.chip : 'ESP32-S3')); };
+  ra.oninput = () => { rp.value = 'custom'; };
+  div.querySelector('.rf').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    rp.value = await sniffPreset(f); rp.onchange();
+  };
+  div.querySelector('.rx').onclick = () => { div.remove(); setFlashUi(); };
+  setFlashUi();
+}
+$('fAddRow').onclick = addRow;
+function refreshPresetAddrs() {   // sau khi nhận dạng chip, cập nhật địa chỉ bootloader theo chip
+  document.querySelectorAll('#fRows .row').forEach(r => { const rp = r.querySelector('.rp'); if (rp.value !== 'custom') rp.onchange(); });
+}
+
+/* --- Cấu hình Hub --- */
+function updateLedHints() {
+  const chip = fInfo && fInfo.chip, d = chip && CHIP_LED[chip];
+  $('cLedPin').placeholder = d ? String(d.pin) : 'mặc định';
+  $('cLedHint').textContent = d ? ' ' + d.hint : '';
+}
 function loadCfgDefaults() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('hubFlashCfg') || '{}'); } catch {}
@@ -519,43 +714,54 @@ function loadCfgDefaults() {
   $('cHost').value = saved.host || (isLocalName(location.hostname) ? '' : location.hostname);
   $('cHost').placeholder = isLocalName(location.hostname) ? 'IP LAN của máy chạy Docker, vd 192.168.1.100' : '';
   $('cPort').value = saved.port || location.port || (location.protocol === 'https:' ? 443 : 80);
-  $('cId').value = saved.id || 'esp32s3-01';
-  $('cRgb').value = saved.rgb_pin || 48;
+  $('cId').value = saved.id || 'esp32-01';
+  $('cLedType').value = saved.led_type || 'auto';
+  $('cLedPin').value = saved.led_pin ?? '';
   $('cRelay').value = saved.relay_pin ?? 4;
   $('cTls').checked = saved.tls ?? (location.protocol === 'https:');
 }
 
 async function readCfg() {
+  const chip = fInfo.chip;
   const c = {
     ssid: $('cSsid').value.trim(), pass: $('cPass').value, host: $('cHost').value.trim(),
     port: parseInt($('cPort').value), tls: $('cTls').checked, id: $('cId').value.trim(),
-    rgb_pin: parseInt($('cRgb').value), relay_pin: parseInt($('cRelay').value),
+    relay_pin: parseInt($('cRelay').value),
   };
+  const lt = $('cLedType').value, lp = $('cLedPin').value.trim();
+  if (lp !== '') c.led_pin = parseInt(lp);
+  if (lt === 'rgb') c.led_rgb = true; else if (lt === 'plain') c.led_rgb = false;
   if (!c.ssid) throw new Error('Nhập tên WiFi (SSID)');
   if (c.pass && (c.pass.length < 8 || c.pass.length > 63)) throw new Error('Mật khẩu WiFi phải từ 8 đến 63 ký tự (hoặc để trống nếu WiFi mở)');
   if (!c.host) throw new Error('Nhập địa chỉ server');
   if (isLocalName(c.host)) throw new Error('Địa chỉ server không được là localhost/127.0.0.1: ESP32 cần IP LAN hoặc tên miền của máy chạy server');
   if (!(c.port >= 1 && c.port <= 65535)) throw new Error('Cổng không hợp lệ');
   if (!/^[\w.-]{1,64}$/.test(c.id)) throw new Error('ID thiết bị chỉ gồm chữ, số, _ . - (tối đa 64 ký tự)');
-  if (!(c.relay_pin >= 0 && c.relay_pin <= 48) || [35, 36, 37].includes(c.relay_pin)) throw new Error('Chân relay không hợp lệ (GPIO35/36/37 dành cho PSRAM của N16R8)');
-  try { const { pass, ...keep } = c; localStorage.setItem('hubFlashCfg', JSON.stringify(keep)); } catch {}
+  let p = pinProblem(chip, selTarget, c.relay_pin);
+  if (p) throw new Error('Chân relay: ' + p);
+  const ledPin = c.led_pin ?? (CHIP_LED[chip] ? CHIP_LED[chip].pin : undefined);
+  if (ledPin !== undefined && (p = pinProblem(chip, selTarget, ledPin))) throw new Error('Chân LED: ' + p);
+  if (ledPin !== undefined && ledPin === c.relay_pin) throw new Error('Chân LED và chân relay không được trùng nhau');
+  try { const { pass, ...keep } = c; keep.led_type = lt; localStorage.setItem('hubFlashCfg', JSON.stringify(keep)); } catch {}
   c.token = (await api('/api/admin/provision')).token;
   return c;
 }
 
-function buildCfgBlob(cfg) {
+function buildCfgBlob(cfg, target) {
   const json = new TextEncoder().encode(JSON.stringify(cfg));
-  if (json.length > 2000) throw new Error('Cấu hình quá dài');
-  const buf = new Uint8Array(catalog.config.size).fill(0xff);
+  if (json.length > target.config_size - 16) throw new Error('Cấu hình quá dài');
+  const buf = new Uint8Array(target.config_size).fill(0xff);
   buf.set(new TextEncoder().encode('HUBCFG1\n'), 0);
   new DataView(buf.buffer).setUint32(8, json.length, true);
   buf.set(json, 12);
   return buf;
 }
 
+/* --- Kết nối / ngắt --- */
 async function closeBoard() {
   try { if (fTransport) await fTransport.disconnect(); } catch {}
-  fTransport = fLoader = null; fChipOk = false;
+  fTransport = fLoader = null; fInfo = null;
+  $('fChip').textContent = '';
 }
 
 $('fConnect').onclick = async () => {
@@ -563,6 +769,7 @@ $('fConnect').onclick = async () => {
   fBusy = true; setFlashUi(); $('fStatus').textContent = ''; $('fChip').textContent = 'Đang kết nối…';
   try {
     await closeBoard();
+    $('fChip').textContent = 'Đang kết nối…';
     const esp = await import('/vendor/esptool.js');
     const port = await navigator.serial.requestPort({});
     fTransport = new esp.Transport(port, false);
@@ -570,40 +777,102 @@ $('fConnect').onclick = async () => {
       transport: fTransport, baudrate: parseInt($('fBaud').value), romBaudrate: 115200,
       terminal: { clean() {}, writeLine: fLog, write() {} },
     });
-    const chip = await fLoader.main();
-    let size = '?';
-    try { size = (await fLoader.detectFlashSize()) || '?'; } catch {}
-    fChipOk = /ESP32-S3/i.test(chip);
-    $('fChip').textContent = `${chip} · flash ${size}`;
-    fLog(`Đã kết nối: ${chip}, flash ${size}`);
-    if (!fChipOk) fLog('Chip này không phải ESP32-S3 — firmware trong danh mục chỉ dành cho ESP32-S3, đã khóa nút nạp.');
-    else if (size !== '16MB') fLog(`Cảnh báo: flash là ${size}, các firmware này dựng cho 16MB (N16R8).`);
+    const desc = await fLoader.main();
+    const chip = (fLoader.chip && fLoader.chip.CHIP_NAME) || parseChipName(desc);
+    let size = '', feats = [], mac = '';
+    try { size = (await fLoader.detectFlashSize()) || ''; } catch {}
+    try { feats = await fLoader.chip.getChipFeatures(fLoader); } catch {}
+    try { mac = await fLoader.chip.readMac(fLoader); } catch {}
+    fInfo = { chip, desc, flashMB: parseInt(size) || 0, hasPsram: feats.some(f => /psram/i.test(f)), mac };
+    const supported = catalog && catalog.targets.some(t => t.chip === chip);
+    $('fChip').textContent = `${desc} · flash ${size || '?'}${fInfo.hasPsram ? ' · có PSRAM' : ''}${mac ? ' · MAC ' + mac : ''}`;
+    fLog(`Đã kết nối: ${desc}, flash ${size || '?'}, tính năng: ${feats.join(', ') || 'không rõ'}`);
+    if (!supported) fLog(`Chưa có firmware demo dựng sẵn cho ${chip}. Bạn vẫn nạp được file .bin của riêng mình.`);
+    if (catalog) { renderTargets(); updateLedHints(); }
+    refreshPresetAddrs();
+    if (fMode() === 'demo' && !supported) document.querySelector('input[name=fMode][value=custom]').click();
   } catch (e) {
     await closeBoard();
-    $('fChip').textContent = '';
     fLog('Lỗi kết nối: ' + (e.message || e) + '\nGợi ý: đóng các chương trình đang dùng cổng COM (Arduino IDE, Serial Monitor), thử cáp/cổng USB khác, hoặc giữ BOOT + nhấn RESET rồi thử lại.');
   } finally { fBusy = false; setFlashUi(); }
 };
 
+$('fReset').onclick = async () => {
+  if (fBusy || !fLoader) return;
+  try { await fLoader.after('hard_reset'); fLog('Đã khởi động lại board.'); } catch (e) { fLog('Lỗi: ' + (e.message || e)); }
+  await closeBoard(); setFlashUi();
+};
+$('fEraseOnly').onclick = async () => {
+  if (fBusy || !fLoader) return;
+  if (!confirm('Xóa TOÀN BỘ flash của board? Board sẽ không chạy cho đến khi nạp lại firmware.')) return;
+  fBusy = true; setFlashUi(); $('fStatus').textContent = 'Đang xóa flash…';
+  try { await fLoader.eraseFlash(); fLog('Đã xóa toàn bộ flash.'); $('fStatus').textContent = 'Đã xóa'; }
+  catch (e) { fLog('Lỗi xóa flash: ' + (e.message || e)); $('fStatus').textContent = 'Thất bại'; }
+  finally { fBusy = false; setFlashUi(); }
+};
+
+/* --- Nạp --- */
+async function gatherCustom() {
+  const rows = [...document.querySelectorAll('#fRows .row')];
+  if (!rows.length) throw new Error('Thêm ít nhất một file .bin');
+  const out = [];
+  for (const r of rows) {
+    const f = r.querySelector('.rf').files[0];
+    if (!f) throw new Error('Có dòng chưa chọn file');
+    const addr = parseAddr(r.querySelector('.ra').value);
+    if (!Number.isFinite(addr)) throw new Error(`Địa chỉ không hợp lệ ở file ${f.name} (dùng dạng 0x10000)`);
+    if (addr % 0x1000) throw new Error(`Địa chỉ ${hex(addr)} (${f.name}) phải chia hết cho 0x1000`);
+    const data = new Uint8Array(await f.arrayBuffer());
+    if (!data.length) throw new Error(`File ${f.name} rỗng`);
+    const bad = checkImage(data, addr, fInfo.chip);
+    if (bad) throw new Error(`${f.name}: ${bad}`);
+    out.push({ name: f.name, address: addr, data });
+  }
+  out.sort((a, b) => a.address - b.address);
+  const flashBytes = fInfo.flashMB ? fInfo.flashMB * 1048576 : 0;
+  for (let i = 0; i < out.length; i++) {
+    const end = out[i].address + out[i].data.length;
+    if (flashBytes && end > flashBytes) throw new Error(`${out[i].name} vượt dung lượng flash (${fInfo.flashMB}MB): kết thúc tại ${hex(end)}`);
+    if (i + 1 < out.length && end > out[i + 1].address) throw new Error(`${out[i].name} chồng lên ${out[i + 1].name} (${hex(out[i + 1].address)})`);
+  }
+  return out;
+}
+
 $('fFlash').onclick = async () => {
-  if (fBusy || !fLoader || !fChipOk || !selFw) return;
-  let cfgBlob = null, devId = '';
+  if (fBusy || !fLoader || !fInfo) return;
+  const demo = fMode() === 'demo';
+  let files, label, devId = '', cfgBlob = null, build = null;
   try {
-    if (selFw.needsWifi) { const cfg = await readCfg(); devId = cfg.id; cfgBlob = buildCfgBlob(cfg); }
+    if (demo) {
+      if (!selFw || !selTarget) return;
+      build = selFw.builds[selTarget.id];
+      if (selTarget.chip !== fInfo.chip) throw new Error(`Loại board "${selTarget.name}" không khớp chip đang kết nối (${fInfo.chip})`);
+      if (selTarget.flash_mb > (fInfo.flashMB || 99)) throw new Error(`Bản dựng cần flash ${selTarget.flash_mb}MB nhưng board chỉ có ${fInfo.flashMB}MB`);
+      if (selFw.needsWifi) { const cfg = await readCfg(); devId = cfg.id; cfgBlob = buildCfgBlob(cfg, selTarget); }
+      label = `${selFw.name} (${selTarget.name})`;
+    } else {
+      files = await gatherCustom();
+      label = 'file .bin: ' + files.map(f => `${f.name} @ ${hex(f.address)}`).join(', ');
+    }
   } catch (e) { return alert(e.message); }
-  if (!confirm(`Nạp "${selFw.name}" vào board?\nFirmware hiện có trên board sẽ bị ghi đè.`)) return;
+  if (!confirm(`Nạp ${label} vào board ${fInfo.chip}?\nFirmware hiện có trên board sẽ bị ghi đè.`)) return;
 
   fBusy = true; setFlashUi(); $('fLog').textContent = ''; $('fBar').style.width = '0';
   try {
-    $('fStatus').textContent = 'Đang tải firmware…';
-    const bin = new Uint8Array(await (await fetch('/firmware/' + selFw.file, { cache: 'no-cache' })).arrayBuffer());
-    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bin))).map(b => b.toString(16).padStart(2, '0')).join('');
-    if (hash !== selFw.sha256) throw new Error('Checksum firmware không khớp danh mục, đã hủy.');
-    const files = [{ data: bin, address: selFw.offset }], names = [selFw.file];
-    if (cfgBlob) { files.push({ data: cfgBlob, address: catalog.config.offset }); names.push('cấu hình'); }
-    fLog(`Nạp ${names.join(' + ')} (${Math.round(bin.length / 1024)} KB)…`);
+    let fileArray, names;
+    if (demo) {
+      $('fStatus').textContent = 'Đang tải firmware…';
+      const bin = new Uint8Array(await (await fetch('/firmware/' + build.file, { cache: 'no-cache' })).arrayBuffer());
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bin))).map(b => b.toString(16).padStart(2, '0')).join('');
+      if (hash !== build.sha256) throw new Error('Checksum firmware không khớp danh mục, đã hủy.');
+      fileArray = [{ data: bin, address: selTarget.image_offset }]; names = [build.file];
+      if (cfgBlob) { fileArray.push({ data: cfgBlob, address: selTarget.config_offset }); names.push('cấu hình'); }
+    } else {
+      fileArray = files.map(f => ({ data: f.data, address: f.address })); names = files.map(f => f.name);
+    }
+    fLog(`Nạp ${names.join(' + ')} (${Math.round(fileArray.reduce((s, f) => s + f.data.length, 0) / 1024)} KB)…`);
     await fLoader.writeFlash({
-      fileArray: files, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep',
+      fileArray, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep',
       eraseAll: $('fErase').checked, compress: true,
       reportProgress: (i, written, total) => {
         const pct = Math.round(written / total * 100);
@@ -612,12 +881,14 @@ $('fFlash').onclick = async () => {
     });
     fLog('Nạp xong, đang khởi động lại board…');
     await fLoader.after('hard_reset');
+    const chip = fInfo.chip;
     await closeBoard();
-    $('fChip').textContent = ''; $('fStatus').textContent = 'Hoàn tất!';
-    fLog(selFw.needsWifi
-      ? `Xong. Board sẽ kết nối WiFi và xuất hiện ở tab Giám sát với ID "${devId}" sau vài giây.\nNếu rút/cắm lại cáp USB mà board không chạy, nhấn nút RESET.`
-      : 'Xong. LED RGB sẽ đổi màu; mở Serial Monitor (115200) để xem thông tin chip.');
-    api('/api/admin/flash-log', 'POST', { firmware: `${selFw.id} ${selFw.version}`, device_id: devId, chip: 'ESP32-S3' }).catch(() => {});
+    $('fStatus').textContent = 'Hoàn tất!';
+    fLog(demo && selFw.needsWifi
+      ? `Xong. Board sẽ kết nối WiFi và xuất hiện ở tab Giám sát với ID "${devId}" sau vài giây.\nNếu board không chạy, nhấn nút RESET hoặc rút/cắm lại cáp USB.`
+      : demo ? 'Xong. Mở Serial Monitor (115200) để xem thông tin chip.'
+      : 'Xong. Nếu board không chạy, nhấn RESET hoặc rút/cắm lại cáp USB.');
+    api('/api/admin/flash-log', 'POST', { firmware: demo ? `${selFw.id} ${selFw.version} [${selTarget.id}]` : label.slice(0, 60), device_id: devId, chip }).catch(() => {});
   } catch (e) {
     fLog('Lỗi: ' + (e.message || e)); $('fStatus').textContent = 'Thất bại';
     await closeBoard(); $('fChip').textContent = 'Đã ngắt — bấm "Chọn cổng và kết nối" để thử lại';

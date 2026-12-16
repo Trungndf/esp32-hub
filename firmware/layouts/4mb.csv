@@ -1,0 +1,8 @@
+# Name,    Type, SubType, Offset,   Size,     Flags
+# Bảng phân vùng cho board flash 4MB trở lên (ESP32, S2, S3, C3). "hubcfg" chứa cấu hình do trang web ghi.
+nvs,       data, nvs,     0x9000,   0x5000,
+otadata,   data, ota,     0xe000,   0x2000,
+app0,      app,  ota_0,   0x10000,  0x180000,
+app1,      app,  ota_1,   0x190000, 0x180000,
+hubcfg,    data, 0x40,    0x310000, 0x1000,
+spiffs,    data, spiffs,  0x311000, 0xEF000,

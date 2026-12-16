@@ -38,7 +38,7 @@ void setup() {
 #endif
   cfgOk = hub.begin("hub-wifi-scan", "1.0.0");
   if (!cfgOk) return;
-  neopixelWrite(hub.cfg.rgbPin, 0, 0, 20);
+  hubLed(hub.cfg, 0, 0, 20);
 
   hub.onTelemetry([](JsonObject t) {
     if (aps >= 0) { t["aps"] = aps; t["best_ssid"] = bestSsid; t["best_rssi"] = bestRssi; }
@@ -47,7 +47,7 @@ void setup() {
 
   hub.onCommand([](const String& cmd, JsonObject p, String& msg) {
     if (cmd == "scan") { startScan(); return true; }
-    if (cmd == "rgb") { neopixelWrite(hub.cfg.rgbPin, p["r"] | 0, p["g"] | 0, p["b"] | 0); return true; }
+    if (cmd == "rgb") { hubLed(hub.cfg, p["r"] | 0, p["g"] | 0, p["b"] | 0); return true; }
     msg = "lenh khong ho tro";
     return false;
   });
@@ -58,7 +58,7 @@ void loop() {
     static uint32_t t = 0; static bool on = false;
     if (millis() - t > 500) {
       t = millis(); on = !on;
-      neopixelWrite(48, on ? 30 : 0, 0, 0);
+      hubLed(hub.cfg, on ? 30 : 0, 0, 0);
       if (!on) Serial.println("[hub] Chua co cau hinh WiFi/server. Hay nap lai bang trang web Hub (muc Nap firmware).");
     }
     return;

@@ -1,5 +1,12 @@
+# Bí mật: KHÔNG đưa lên GitHub
 .env
+
+# Rác khi build/chạy
 node_modules/
+*.log
+.DS_Store
+
+# Mục có sẵn từ repo trên GitHub
 .pio/
 build/
 secrets.h
