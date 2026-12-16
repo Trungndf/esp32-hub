@@ -181,13 +181,13 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "04_shower_control.esp32s3-n16r8.bin",
-          "size": 1243552,
-          "sha256": "a33aa1325fc67f22681a5a84705e2bf1de6c54aed332aa4d6870b69688851b94"
+          "size": 1153888,
+          "sha256": "b17a6e6f97bd818e3b437624fa5a5e7f89a70627b302bc68df9946a569f5c593"
         },
         "esp32s3": {
           "file": "04_shower_control.esp32s3.bin",
-          "size": 1240336,
-          "sha256": "b044c2345713170f10aa5e9d17127d84fc0c3818354f4c8fe50914f4091ec577"
+          "size": 1150656,
+          "sha256": "3c033a83f1518c053c0f6d4fc84229af17ddfef7b0101c8f6c688921c3473eaf"
         }
       },
       "source": "firmware/demos/04_shower_control/"
@@ -195,23 +195,23 @@
     {
       "id": "shower-button",
       "name": "Hệ thống tắm – bản demo nút ấn",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "needsWifi": true,
       "targets": [
         "esp32s3-n16r8",
         "esp32s3"
       ],
-      "description": "Bản mô phỏng của hệ thống tắm có kiểm soát, không cần cảm biến: nút ấn GPIO4 thay radar (nhấn để đổi Có người / Không có người), nút ấn GPIO5 thay cảm biến lưu lượng (giữ nút = nước chảy, 1 giây giữ = 1 đơn vị nước). Loa I2S MAX98357A GPIO40/41/42 (không bắt buộc), LED RGB onboard báo trạng thái. Lệnh web: shower_target (giây), shower_reset.",
+      "description": "Bản mô phỏng của hệ thống tắm có kiểm soát, không cần cảm biến: nút ấn GPIO39 thay radar (nhấn để đổi Có người / Không có người), nút ấn GPIO40 thay cảm biến lưu lượng (giữ nút = nước chảy, 1 giây giữ = 1 đơn vị nước). Loa MAX98357A BCLK15/LRC16/DIN7, OLED 0.91\" SSD1306 SDA41/SCL42, LED RGB onboard báo trạng thái. Lệnh web: shower_target (giây), shower_reset.",
       "builds": {
         "esp32s3-n16r8": {
           "file": "05_shower_button.esp32s3-n16r8.bin",
-          "size": 1241184,
-          "sha256": "798fd5c25bce8966e1020a949d4a2b32ef5f6c55e6ee5bb93fa4896cf634e549"
+          "size": 1165488,
+          "sha256": "e4fcedf5fb51cb746d91980ef9510907108ae5554d0514db5839c8791499436a"
         },
         "esp32s3": {
           "file": "05_shower_button.esp32s3.bin",
-          "size": 1237984,
-          "sha256": "420752aff5a378ca9160f9f679b869479a734df67e2c95252edc60a2bb7c1129"
+          "size": 1162256,
+          "sha256": "431d90274ada2d4c0c5fe366f13c24928f3a230d59c486ea3bd79027604cb318"
         }
       },
       "source": "firmware/demos/05_shower_button/"

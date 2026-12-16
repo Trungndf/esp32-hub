@@ -81,15 +81,33 @@ File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (19
 - Đấu nối (sửa trong `shower_config.h`): radar RD-03 chân OT1 → GPIO4, YF-S201 dây vàng → GPIO5 (YF-S201 cấp 5 V), MAX98357A BCLK/LRC/DIN → GPIO40/41/42. Demo không dùng chân relay. Tối đa 7 ô (`STALL_COUNT`).
 - Tab Giám sát hiện trạng thái ô, có người, lít đã tính / cần đạt, lưu lượng, số lần đạt/không đạt (gửi ngay khi trạng thái đổi). Ô "Lượng nước cần đạt" và nút "Reset lượt tắm" ở khung Điều khiển. Lượng cài đặt được lưu trong flash.
 - Mất WiFi hoặc chưa cấu hình Hub thì hệ thống vẫn chạy độc lập. Có lệnh Serial 115200: `status`, `target 25`, `nopres 0.5`, `k 7.5`, `reset`, `play fail`.
-- Câu thông báo là WAV nhúng trong firmware (giọng máy tạm). Thay giọng thật: thu `start.wav`, `pass.wav`, `fail.wav` (PCM 16-bit mono, 16 kHz), chạy `python3 firmware/tools/wav2h.py start.wav pass.wav fail.wav` rồi `python3 firmware/build.py --demos 04_shower_control`.
+- Câu thông báo giọng Google nhúng trong firmware, xem mục "Giọng thông báo" bên dưới.
 
 ### Demo tắm bản nút ấn (`05_shower_button`)
-Cùng logic với demo 04 nhưng thay cảm biến bằng nút ấn (nối giữa chân và GND, không cần điện trở):
-- **Nút radar – GPIO4:** mỗi lần nhấn đổi *Có người* ↔ *Không có người* (muốn "giữ nút = có người" thì đặt `RADAR_BTN_TOGGLE false`).
-- **Nút lưu lượng – GPIO5:** giữ nút = nước đang chảy; **số giây giữ nút = lượng nước**. Chỉ tính khi đang có người.
-- Mặc định cần đạt 10 giây; giữ nút nước quá 2 giây khi không có người → loa báo không đạt và xóa số giây đã tính. Không giữ nút, không người 30 giây → kết thúc lượt.
-- LED RGB onboard: trắng nhạt = chờ, xanh lá = có người, xanh dương = đang tắm hợp lệ, cam = nước chảy khi không người, đỏ = không đạt, tím = đạt. Loa MAX98357A (GPIO40/41/42) không bắt buộc.
+Cùng logic với demo 04 nhưng thay cảm biến bằng nút ấn (nối giữa chân và GND, không cần điện trở).
+
+| Thiết bị | Chân module | GPIO ESP32-S3 |
+|---|---|---|
+| Nút giả lập radar | 1 chân → GPIO, 1 chân → GND | 39 |
+| Nút giả lập lưu lượng | 1 chân → GPIO, 1 chân → GND | 40 |
+| MAX98357A | LRC / BCLK / DIN | 16 / 15 / 7 |
+| MAX98357A | GAIN → GND (12 dB), SD → VIN (5 V), VIN → 5 V, GND → GND | |
+| OLED 0.91" SSD1306 128x32 (I2C 0x3C) | SDA / SCK | 41 / 42 (VCC 3.3 V) |
+
+- **Nút radar:** mỗi lần nhấn đổi *Có người* ↔ *Không có người* (muốn "giữ nút = có người" thì đặt `RADAR_BTN_TOGGLE false`).
+- **Nút lưu lượng:** giữ nút = nước đang chảy; **số giây giữ nút = lượng nước**. Chỉ tính khi đang có người.
+- Mặc định cần đạt 10 giây; giữ nút nước quá 2 giây khi không có người → loa báo "Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Không giữ nút, không người 30 giây → kết thúc lượt.
+- **OLED:** dòng 1 trạng thái (CHO / DANG TAM / DAT / KHONG DAT nhấp nháy) và HUB khi đã nối server; dòng 2 số giây đã tính / cần đạt + thanh tiến độ; dòng 4 có người / nước chảy. Chữ không dấu.
+- LED RGB onboard: trắng nhạt = chờ, xanh lá = có người, xanh dương = đang tắm hợp lệ, cam = nước chảy khi không người, đỏ = không đạt, tím = đạt.
 - Trên web, ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này.
+
+### Giọng thông báo (demo 04 và 05)
+Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmware (file gốc ở `firmware/tools/voice/`). Đổi câu:
+
+    python3 firmware/tools/google_tts.py --fail "Bạn tắm chưa đạt, yêu cầu tắm lại"
+    python3 firmware/build.py --demos 04_shower_control 05_shower_button
+
+Script dùng dịch vụ đọc của Google Dịch (không chính thức, không cần key) và cần `ffmpeg`. Muốn dùng giọng tự thu thì đưa 3 file WAV vào `firmware/tools/wav2h.py`.
 
 ### Tự sửa / thêm demo hoặc thêm loại board
 1. Cài `arduino-cli`, core `esp32:esp32`, thư viện `WebSockets` (Links2004) và `ArduinoJson` v7, `pip install esptool`.

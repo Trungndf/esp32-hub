@@ -1,7 +1,8 @@
 /*
  * Demo 5 - Hệ thống tắm có kiểm soát, bản mô phỏng bằng NÚT ẤN (ESP32-S3)
- *  - Nút radar (GPIO4): nhấn để đổi trạng thái Có người / Không có người.
- *  - Nút lưu lượng (GPIO5): giữ nút = nước đang chảy, thời gian giữ (giây) = lượng nước.
+ *  - Nút radar (GPIO39): nhấn để đổi trạng thái Có người / Không có người.
+ *  - Nút lưu lượng (GPIO40): giữ nút = nước đang chảy, thời gian giữ (giây) = lượng nước.
+ *  - Loa MAX98357A: BCLK 15, LRC 16, DIN 7. OLED 0.91" SSD1306: SDA 41, SCL 42.
  *  - Chỉ tính thời gian giữ khi đang "có người". Giữ nút khi không có người quá
  *    ngưỡng => loa báo "Tắm không đạt, vui lòng tắm lại" và xóa số giây đã tính.
  *  - Đủ số giây cài đặt => loa báo "Tắm đạt".
@@ -14,6 +15,7 @@
 #include <Preferences.h>
 #include "shower_config.h"
 #include "shower_audio.h"
+#include "oled.h"
 
 enum StallState : uint8_t { ST_IDLE, ST_SHOWERING, ST_PASSED, ST_FAILED };
 static const char *STATE_NAME[] = {"cho", "dang_tam", "dat", "khong_dat"};
@@ -38,6 +40,7 @@ struct Button {
 HubClient hub;
 bool hubOk = false;
 Preferences prefs;
+MiniOled oled;
 Button btnRadar(BTN_RADAR_PIN), btnFlow(BTN_FLOW_PIN);
 
 float targetS = DEFAULT_TARGET_S, noPresLimit = DEFAULT_NOPRES_S;
@@ -138,6 +141,28 @@ static void tick(uint32_t now, float dt) {
 
 static float r1(float v) { return roundf(v * 10) / 10; }
 
+// Màn hình 128x32: dòng 1 trạng thái + WiFi, dòng 2 số giây (chữ to), dòng 4 người / nước
+static void updateOled(uint32_t now) {
+  static uint32_t last = 0;
+  if (!oled.ok() || now - last < 200) return;
+  last = now;
+  static const char *ST[] = {"CHO", "DANG TAM", "DAT !", "KHONG DAT"};
+  char b[24];
+  oled.clear();
+  bool blink = (now / 400) & 1;
+  if (state != ST_FAILED || blink) oled.text(0, 0, ST[state]);
+  const char *net = !hubOk ? "" : hub.connected() ? "HUB" : "...";
+  oled.text(128 - 6 * strlen(net), 0, net);
+  snprintf(b, sizeof(b), "%.1f/%.0fs", validS, targetS);
+  oled.text(0, 9, b, 2);
+  int pct = (int)min(100.0f, validS * 100 / targetS);
+  oled.rect(100, 10, 28, 12);
+  oled.fillRect(102, 12, 24 * pct / 100, 8);
+  snprintf(b, sizeof(b), "NGUOI:%s NUOC:%s", present ? "CO" : "KHONG", flowing ? "CHAY" : "DUNG");
+  oled.text(0, 25, b);
+  oled.show();
+}
+
 static void addTelemetry(JsonObject t) {
   t["state"] = STATE_NAME[state];
   t["present"] = present;
@@ -195,10 +220,11 @@ void setup() {
   btnRadar.begin();
   btnFlow.begin();
   audioBegin();
+  Serial.printf("[oled] %s\n", oled.begin(OLED_SDA_PIN, OLED_SCL_PIN, OLED_ADDR) ? "OK" : "khong tim thay (kiem tra SDA/SCL)");
   Serial.printf("Nut radar GPIO%u (%s), nut nuoc GPIO%u (giu = nuoc chay)\n", BTN_RADAR_PIN,
                 RADAR_BTN_TOGGLE ? "nhan de doi trang thai" : "giu = co nguoi", BTN_FLOW_PIN);
 
-  hubOk = hub.begin("shower-button", "1.0.0");
+  hubOk = hub.begin("shower-button", "1.1.0");
   if (!hubOk) {
     Serial.println("[hub] Chua co cau hinh WiFi/server: chay doc lap.");
   } else {
@@ -232,6 +258,7 @@ void loop() {
     tick(now, dt);
   }
   updateLed();
+  updateOled(now);
   if (hubOk) {
     hub.loop();
     if (pushNow && hub.connected()) { pushNow = false; hub.sendTelemetry(); }
