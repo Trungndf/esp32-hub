@@ -19,11 +19,15 @@ ap.add_argument("--start", default="Bắt đầu tính lượng nước tắm")
 ap.add_argument("--pass", dest="pass_", default="Bạn đã tắm đạt yêu cầu")
 ap.add_argument("--fail", default="Bạn tắm chưa đạt, yêu cầu tắm lại")
 ap.add_argument("--lang", default="vi")
+ap.add_argument("--stalls", type=int, default=6, help="số ô tắm cần câu \"Ô tắm số N\" (demo 05)")
 a = ap.parse_args()
 
 os.makedirs(VOICE, exist_ok=True)
 tmp = tempfile.mkdtemp()
-for name, text in (("start", a.start), ("pass", a.pass_), ("fail", a.fail)):
+NUM = ["một", "hai", "ba", "bốn", "năm", "sáu", "bảy"]
+items = [("start", a.start), ("pass", a.pass_), ("fail", a.fail)]
+items += [(f"stall{i + 1}", f"Ô tắm số {NUM[i]}") for i in range(min(a.stalls, 7))]
+for name, text in items:
     q = urllib.parse.urlencode({"ie": "UTF-8", "client": "gtx", "tl": a.lang, "q": text})
     req = urllib.request.Request("https://translate.googleapis.com/translate_tts?" + q,
                                  headers={"User-Agent": "Mozilla/5.0"})
@@ -37,4 +41,5 @@ for name, text in (("start", a.start), ("pass", a.pass_), ("fail", a.fail)):
     print(f"{name}: {text}")
 
 subprocess.run([sys.executable, os.path.join(HERE, "wav2h.py"),
-                *(os.path.join(VOICE, n + ".wav") for n in ("start", "pass", "fail"))], check=True)
+                *(os.path.join(VOICE, n + ".wav") for n in ("start", "pass", "fail")),
+                "--stalls", *(os.path.join(VOICE, f"stall{i + 1}.wav") for i in range(min(a.stalls, 7)))], check=True)

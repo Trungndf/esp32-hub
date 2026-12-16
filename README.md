@@ -71,7 +71,7 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 | `02_hub_basic` | Telemetry (nhiệt độ chip, RSSI, heap, PSRAM, uptime) + lệnh relay, rgb, interval, reboot |
 | `03_hub_wifi_scan` | Quét WiFi nền, gửi số mạng/mạng mạnh nhất; ví dụ dữ liệu và lệnh riêng (`scan`) |
 | `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
-| `05_shower_button` | Bản mô phỏng của demo 04 bằng 2 nút ấn, không cần cảm biến (chỉ ESP32-S3). Xem mục bên dưới |
+| `05_shower_button` | Bản mô phỏng 6 ô tắm của demo 04 bằng công tắc, không cần cảm biến (chỉ ESP32-S3). Xem mục bên dưới |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
 File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (19 file: 3 demo x 5 loại board + 2 demo tắm x 2 loại ESP32-S3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
@@ -83,23 +83,32 @@ File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (19
 - Mất WiFi hoặc chưa cấu hình Hub thì hệ thống vẫn chạy độc lập. Có lệnh Serial 115200: `status`, `target 25`, `nopres 0.5`, `k 7.5`, `reset`, `play fail`.
 - Câu thông báo giọng Google nhúng trong firmware, xem mục "Giọng thông báo" bên dưới.
 
-### Demo tắm bản nút ấn (`05_shower_button`)
-Cùng logic với demo 04 nhưng thay cảm biến bằng nút ấn (nối giữa chân và GND, không cần điện trở).
+### Demo tắm bản công tắc, 6 ô (`05_shower_button`)
+Cùng logic với demo 04 nhưng thay cảm biến bằng công tắc (nối giữa chân và GND, không cần điện trở). 6 ô tắm, đánh số 1-6.
+
+| Ô tắm | Công tắc giả lập radar | Công tắc giả lập lưu lượng |
+|---|---|---|
+| 1 | GPIO39 | GPIO40 |
+| 2 | GPIO9 | GPIO10 |
+| 3 | GPIO11 | GPIO12 |
+| 4 | GPIO13 | GPIO8 |
+| 5 | GPIO17 | GPIO18 |
+| 6 | GPIO21 | GPIO47 |
 
 | Thiết bị | Chân module | GPIO ESP32-S3 |
 |---|---|---|
-| Nút giả lập radar | 1 chân → GPIO, 1 chân → GND | 39 |
-| Nút giả lập lưu lượng | 1 chân → GPIO, 1 chân → GND | 40 |
 | MAX98357A | LRC / BCLK / DIN | 16 / 15 / 7 |
 | MAX98357A | GAIN → GND (12 dB), SD → VIN (5 V), VIN → 5 V, GND → GND | |
 | OLED 0.91" SSD1306 128x32 (I2C 0x3C) | SDA / SCK | 41 / 42 (VCC 3.3 V) |
 
-- **Nút radar:** mỗi lần nhấn đổi *Có người* ↔ *Không có người* (muốn "giữ nút = có người" thì đặt `RADAR_BTN_TOGGLE false`).
-- **Nút lưu lượng:** giữ nút = nước đang chảy; **số giây giữ nút = lượng nước**. Chỉ tính khi đang có người.
-- Mặc định cần đạt 10 giây; giữ nút nước quá 2 giây khi không có người → loa báo "Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Không giữ nút, không người 30 giây → kết thúc lượt.
-- **OLED:** dòng 1 trạng thái (CHO / DANG TAM / DAT / KHONG DAT nhấp nháy) và HUB khi đã nối server; dòng 2 số giây đã tính / cần đạt + thanh tiến độ; dòng 4 có người / nước chảy. Chữ không dấu.
-- LED RGB onboard: trắng nhạt = chờ, xanh lá = có người, xanh dương = đang tắm hợp lệ, cam = nước chảy khi không người, đỏ = không đạt, tím = đạt.
-- Trên web, ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này.
+Không dùng: GPIO35-37 (PSRAM OPI), GPIO19/20 (USB nạp code), GPIO3/45 (chân strapping), GPIO48/38 (LED RGB onboard tùy phiên bản board).
+
+- **Công tắc radar:** nhấn nhả, không giữ trạng thái: đang nhấn = có người, nhả = không có người (đổi `RADAR_BTN_TOGGLE true` nếu muốn mỗi lần nhấn đổi trạng thái).
+- **Công tắc lưu lượng:** giữ = nước đang chảy; **số giây giữ = lượng nước**. Chỉ tính khi ô đó đang có người.
+- Mặc định cần đạt 10 giây; giữ công tắc nước quá 2 giây khi không có người → loa đọc "Ô tắm số N. Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Đạt → "Ô tắm số N. Bạn đã tắm đạt yêu cầu". Nhiều ô cùng lúc thì loa đọc lần lượt. Không nước, không người 30 giây → ô kết thúc lượt.
+- **OLED:** dòng 1 mức cần đạt và HUB khi đã nối server; 3 dòng sau mỗi dòng 2 ô, dạng `3*~ 6.4` (số ô, `*` có người, `~` nước chảy, số giây đã tính; `DAT`, `LOI` nhấp nháy khi không đạt, `--` khi chờ).
+- LED RGB onboard: đỏ = có ô không đạt, tím = vừa có ô đạt, xanh dương = có ô đang tắm, xanh lá = có người, trắng nhạt = chờ.
+- Web: dữ liệu từng ô hiện dạng "Ô 3 · Nước đã tính". Ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này; "Reset lượt tắm" chọn được một ô hoặc tất cả.
 
 ### Giọng thông báo (demo 04 và 05)
 Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmware (file gốc ở `firmware/tools/voice/`). Đổi câu:
@@ -107,7 +116,7 @@ Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmwar
     python3 firmware/tools/google_tts.py --fail "Bạn tắm chưa đạt, yêu cầu tắm lại"
     python3 firmware/build.py --demos 04_shower_control 05_shower_button
 
-Script dùng dịch vụ đọc của Google Dịch (không chính thức, không cần key) và cần `ffmpeg`. Muốn dùng giọng tự thu thì đưa 3 file WAV vào `firmware/tools/wav2h.py`.
+Script dùng dịch vụ đọc của Google Dịch (không chính thức, không cần key) và cần `ffmpeg`. Script cũng tạo câu "Ô tắm số một"… "số sáu" cho demo 05 (`--stalls 6`). Muốn dùng giọng tự thu thì đưa các file WAV vào `firmware/tools/wav2h.py`.
 
 ### Tự sửa / thêm demo hoặc thêm loại board
 1. Cài `arduino-cli`, core `esp32:esp32`, thư viện `WebSockets` (Links2004) và `ArduinoJson` v7, `pip install esptool`.

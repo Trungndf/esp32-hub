@@ -1,3 +1,11 @@
-{"id":"shower-button","name":"Hệ thống tắm – bản demo nút ấn","version":"1.1.0","needsWifi":true,
- "targets":["esp32s3-n16r8","esp32s3"],
- "description":"Bản mô phỏng của hệ thống tắm có kiểm soát, không cần cảm biến: nút ấn GPIO39 thay radar (nhấn để đổi Có người / Không có người), nút ấn GPIO40 thay cảm biến lưu lượng (giữ nút = nước chảy, 1 giây giữ = 1 đơn vị nước). Loa MAX98357A BCLK15/LRC16/DIN7, OLED 0.91\" SSD1306 SDA41/SCL42, LED RGB onboard báo trạng thái. Lệnh web: shower_target (giây), shower_reset."}
+{
+ "id": "shower-button",
+ "name": "Hệ thống tắm – bản demo công tắc (6 ô)",
+ "version": "2.0.0",
+ "needsWifi": true,
+ "targets": [
+  "esp32s3-n16r8",
+  "esp32s3"
+ ],
+ "description": "Bản mô phỏng 6 ô tắm, không cần cảm biến. Mỗi ô có 1 công tắc giả lập radar (nhấn giữ = có người) và 1 công tắc giả lập lưu lượng (giữ = nước chảy, số giây giữ = lượng nước). Chân radar/nước: ô1 39/40, ô2 9/10, ô3 11/12, ô4 13/8, ô5 17/18, ô6 21/47. Loa MAX98357A BCLK15/LRC16/DIN7 đọc \"Ô tắm số N\" khi đạt hoặc không đạt. OLED 0.91\" SDA41/SCL42 hiện 6 ô. Lệnh web: shower_target (giây), shower_reset."
+}

@@ -68,10 +68,16 @@ static void playBeeps(SoundId id) {
   }
 }
 
+struct Item { SoundId id; uint8_t stall; };
+
 static void task(void *) {
-  SoundId id;
+  Item it;
   for (;;) {
-    if (xQueueReceive(q, &id, portMAX_DELAY) != pdTRUE) continue;
+    if (xQueueReceive(q, &it, portMAX_DELAY) != pdTRUE) continue;
+    SoundId id = it.id;
+#if SND_STALL_COUNT > 0
+    if (it.stall >= 1 && it.stall <= SND_STALL_COUNT) playWav(SND_STALL_WAV[it.stall - 1], SND_STALL_LEN[it.stall - 1]);
+#endif
     const uint8_t *w = id == SND_START ? SND_START_WAV : id == SND_PASS ? SND_PASS_WAV : SND_FAIL_WAV;
     size_t l = id == SND_START ? sizeof(SND_START_WAV) : id == SND_PASS ? sizeof(SND_PASS_WAV) : sizeof(SND_FAIL_WAV);
     if (!playWav(w, l)) playBeeps(id);
@@ -100,8 +106,11 @@ void audioBegin() {
   i2sOk = i2s_driver_install(PORT, &c, 0, nullptr) == ESP_OK && i2s_set_pin(PORT, &p) == ESP_OK;
   Serial.printf("[audio] I2S %s\n", i2sOk ? "OK" : "LOI");
   if (!i2sOk) return;
-  q = xQueueCreate(6, sizeof(SoundId));
+  q = xQueueCreate(12, sizeof(Item));
   xTaskCreatePinnedToCore(task, "audio", 4096, nullptr, 1, nullptr, 0);
 }
 
-bool audioPlay(SoundId id) { return q && xQueueSend(q, &id, 0) == pdTRUE; }
+bool audioPlay(SoundId id, uint8_t stall) {
+  Item it{id, stall};
+  return q && xQueueSend(q, &it, 0) == pdTRUE;
+}
