@@ -71,9 +71,10 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 | `02_hub_basic` | Telemetry (nhiệt độ chip, RSSI, heap, PSRAM, uptime) + lệnh relay, rgb, interval, reboot |
 | `03_hub_wifi_scan` | Quét WiFi nền, gửi số mạng/mạng mạnh nhất; ví dụ dữ liệu và lệnh riêng (`scan`) |
 | `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
+| `05_shower_button` | Bản mô phỏng của demo 04 bằng 2 nút ấn, không cần cảm biến (chỉ ESP32-S3). Xem mục bên dưới |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
-File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (17 file: 3 demo x 5 loại board + demo tắm x 2 loại ESP32-S3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
+File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (19 file: 3 demo x 5 loại board + 2 demo tắm x 2 loại ESP32-S3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
 
 ### Demo hệ thống tắm có kiểm soát (`04_shower_control`)
 - Nước chỉ được tính khi radar thấy có người trong ô. Nước chảy khi không có người vượt 0,5 L → loa báo "Tắm không đạt, vui lòng tắm lại", lượng đã tính về 0, nhắc lại mỗi 15 s nếu vẫn xả. Đủ lượng cài đặt (mặc định 20 L) → loa báo "Tắm đạt". Không nước, không người 60 s → kết thúc lượt.
@@ -81,6 +82,14 @@ File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (17
 - Tab Giám sát hiện trạng thái ô, có người, lít đã tính / cần đạt, lưu lượng, số lần đạt/không đạt (gửi ngay khi trạng thái đổi). Ô "Lượng nước cần đạt" và nút "Reset lượt tắm" ở khung Điều khiển. Lượng cài đặt được lưu trong flash.
 - Mất WiFi hoặc chưa cấu hình Hub thì hệ thống vẫn chạy độc lập. Có lệnh Serial 115200: `status`, `target 25`, `nopres 0.5`, `k 7.5`, `reset`, `play fail`.
 - Câu thông báo là WAV nhúng trong firmware (giọng máy tạm). Thay giọng thật: thu `start.wav`, `pass.wav`, `fail.wav` (PCM 16-bit mono, 16 kHz), chạy `python3 firmware/tools/wav2h.py start.wav pass.wav fail.wav` rồi `python3 firmware/build.py --demos 04_shower_control`.
+
+### Demo tắm bản nút ấn (`05_shower_button`)
+Cùng logic với demo 04 nhưng thay cảm biến bằng nút ấn (nối giữa chân và GND, không cần điện trở):
+- **Nút radar – GPIO4:** mỗi lần nhấn đổi *Có người* ↔ *Không có người* (muốn "giữ nút = có người" thì đặt `RADAR_BTN_TOGGLE false`).
+- **Nút lưu lượng – GPIO5:** giữ nút = nước đang chảy; **số giây giữ nút = lượng nước**. Chỉ tính khi đang có người.
+- Mặc định cần đạt 10 giây; giữ nút nước quá 2 giây khi không có người → loa báo không đạt và xóa số giây đã tính. Không giữ nút, không người 30 giây → kết thúc lượt.
+- LED RGB onboard: trắng nhạt = chờ, xanh lá = có người, xanh dương = đang tắm hợp lệ, cam = nước chảy khi không người, đỏ = không đạt, tím = đạt. Loa MAX98357A (GPIO40/41/42) không bắt buộc.
+- Trên web, ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này.
 
 ### Tự sửa / thêm demo hoặc thêm loại board
 1. Cài `arduino-cli`, core `esp32:esp32`, thư viện `WebSockets` (Links2004) và `ArduinoJson` v7, `pip install esptool`.

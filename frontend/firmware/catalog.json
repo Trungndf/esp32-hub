@@ -191,6 +191,30 @@
         }
       },
       "source": "firmware/demos/04_shower_control/"
+    },
+    {
+      "id": "shower-button",
+      "name": "Hệ thống tắm – bản demo nút ấn",
+      "version": "1.0.0",
+      "needsWifi": true,
+      "targets": [
+        "esp32s3-n16r8",
+        "esp32s3"
+      ],
+      "description": "Bản mô phỏng của hệ thống tắm có kiểm soát, không cần cảm biến: nút ấn GPIO4 thay radar (nhấn để đổi Có người / Không có người), nút ấn GPIO5 thay cảm biến lưu lượng (giữ nút = nước chảy, 1 giây giữ = 1 đơn vị nước). Loa I2S MAX98357A GPIO40/41/42 (không bắt buộc), LED RGB onboard báo trạng thái. Lệnh web: shower_target (giây), shower_reset.",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "05_shower_button.esp32s3-n16r8.bin",
+          "size": 1241184,
+          "sha256": "798fd5c25bce8966e1020a949d4a2b32ef5f6c55e6ee5bb93fa4896cf634e549"
+        },
+        "esp32s3": {
+          "file": "05_shower_button.esp32s3.bin",
+          "size": 1237984,
+          "sha256": "420752aff5a378ca9160f9f679b869479a734df67e2c95252edc60a2bb7c1129"
+        }
+      },
+      "source": "firmware/demos/05_shower_button/"
     }
   ]
 }

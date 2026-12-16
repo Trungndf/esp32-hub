@@ -126,7 +126,7 @@
         <button id="btnRgb">Gửi màu</button>
       </div>
       <div class="row" style="margin-bottom:10px">
-        <label>Ô tắm – lượng nước cần đạt (lít):</label>
+        <label>Ô tắm – lượng nước cần đạt (lít; bản nút ấn: giây):</label>
         <input type="number" id="showerTarget" value="20" min="1" max="500" step="0.5" style="width:90px">
         <button id="btnShowerTarget">Đặt</button>
         <button class="sec" id="btnShowerReset">Reset lượt tắm</button>
@@ -346,11 +346,13 @@ function updateOnline() {
 const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], heap:['Heap trống','KB'], psram:['PSRAM trống','KB'], uptime:['Uptime','s'], relay:['Relay',''],
   // demo shower-control (1 ô tắm)
   state:['Trạng thái ô tắm',''], present:['Có người',''], liters:['Nước đã tính','L'], target_l:['Cần đạt','L'], progress:['Tiến độ','%'],
-  flow_lpm:['Lưu lượng','L/phút'], nopres_l:['Nước khi không có người','L'], total_l:['Tổng nước lượt này','L'], fails:['Lần không đạt',''], passes:['Lần đạt',''] };
+  flow_lpm:['Lưu lượng','L/phút'], nopres_l:['Nước khi không có người','L'], total_l:['Tổng nước lượt này','L'], fails:['Lần không đạt',''], passes:['Lần đạt',''],
+  // demo shower-button (đơn vị giây giữ nút)
+  flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'] };
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT' };
 function renderStats(d) {
   const known = Object.entries(LABELS).filter(([k]) => d[k] !== undefined).map(([k, [n, u]]) => {
-    let v = d[k]; if (k === 'relay') v = v ? 'BẬT' : 'TẮT'; if (k === 'present') v = v ? 'CÓ' : 'KHÔNG'; if (k === 'state') v = SHOWER_STATE[v] || v;
+    let v = d[k]; if (k === 'relay') v = v ? 'BẬT' : 'TẮT'; if (k === 'present' || k === 'flowing') v = v ? 'CÓ' : 'KHÔNG'; if (k === 'state') v = SHOWER_STATE[v] || v;
     return `<div class="stat"><small>${n}</small><b>${esc(v)}</b> ${u}</div>`;
   });
   // Dữ liệu riêng do firmware demo gửi lên (vd: aps, best_ssid, best_rssi)
