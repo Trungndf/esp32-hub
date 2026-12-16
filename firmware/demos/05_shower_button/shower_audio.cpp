@@ -52,8 +52,9 @@ static void playBeeps(SoundId id) {
   struct B { uint16_t hz, ms; };
   static const B st[] = {{1000, 150}}, ps[] = {{880, 150}, {0, 60}, {1320, 300}},
                  fl[] = {{400, 300}, {0, 120}, {400, 300}, {0, 120}, {400, 300}};
-  const B *s = id == SND_START ? st : id == SND_PASS ? ps : fl;
-  size_t n = id == SND_START ? 1 : id == SND_PASS ? 3 : 5;
+  bool shortBeep = id == SND_START || id == SND_CARD_OK;
+  const B *s = shortBeep ? st : id == SND_PASS ? ps : fl;
+  size_t n = shortBeep ? 1 : id == SND_PASS ? 3 : 5;
   const uint32_t rate = 16000;
   i2s_set_clk(PORT, rate, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
   int16_t buf[128];
@@ -78,9 +79,21 @@ static void task(void *) {
 #if SND_STALL_COUNT > 0
     if (it.stall >= 1 && it.stall <= SND_STALL_COUNT) playWav(SND_STALL_WAV[it.stall - 1], SND_STALL_LEN[it.stall - 1]);
 #endif
-    const uint8_t *w = id == SND_START ? SND_START_WAV : id == SND_PASS ? SND_PASS_WAV : SND_FAIL_WAV;
-    size_t l = id == SND_START ? sizeof(SND_START_WAV) : id == SND_PASS ? sizeof(SND_PASS_WAV) : sizeof(SND_FAIL_WAV);
-    if (!playWav(w, l)) playBeeps(id);
+    const uint8_t *w = nullptr;
+    size_t l = 0;
+    switch (id) {
+      case SND_START: w = SND_START_WAV; l = sizeof(SND_START_WAV); break;
+      case SND_PASS:  w = SND_PASS_WAV;  l = sizeof(SND_PASS_WAV);  break;
+      case SND_FAIL:  w = SND_FAIL_WAV;  l = sizeof(SND_FAIL_WAV);  break;
+#ifdef HAS_SND_CARD_OK
+      case SND_CARD_OK: w = SND_CARD_OK_WAV; l = sizeof(SND_CARD_OK_WAV); break;
+#endif
+#ifdef HAS_SND_CARD_NEED
+      case SND_CARD_NEED: w = SND_CARD_NEED_WAV; l = sizeof(SND_CARD_NEED_WAV); break;
+#endif
+      default: break;
+    }
+    if (!w || !playWav(w, l)) playBeeps(id);
     static const int16_t z[128] = {0};
     for (int i = 0; i < 8; i++) writeMono(z, 128);   // đệm im lặng chống tiếng "bụp"
     i2s_zero_dma_buffer(PORT);

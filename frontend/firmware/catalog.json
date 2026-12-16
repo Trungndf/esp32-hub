@@ -107,28 +107,28 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "02_hub_basic.esp32s3-n16r8.bin",
-          "size": 896416,
-          "sha256": "94978f6561788206f5f2fed0662e0b29cd66689379a4ab85df8fc956bd3f1224"
+          "size": 895952,
+          "sha256": "3445aa45f8dba838453972101e883954769b367c917e34cf382e6481ae80914a"
         },
         "esp32s3": {
           "file": "02_hub_basic.esp32s3.bin",
-          "size": 893168,
-          "sha256": "3618e0188e1af935766e754b6d7eef8c4556cd71468aca389346462bbfa6266d"
+          "size": 892736,
+          "sha256": "01522979410443fe80169f8f6d62c1f758745274933e8a58ba79aee090915f81"
         },
         "esp32": {
           "file": "02_hub_basic.esp32.bin",
-          "size": 963376,
-          "sha256": "09beb6f7d2cc83efaeaed9d8737e3eb151464d8e3255247b4d90daa8ee5573a9"
+          "size": 962944,
+          "sha256": "3211a747ffd4924bce12a8e130f0827edd2a4e5490be8e9c0603cdc0a6f879fa"
         },
         "esp32s2": {
           "file": "02_hub_basic.esp32s2.bin",
-          "size": 906256,
-          "sha256": "f10cdfd6e51fe5d71c483b7051c25bfc14cdd62aaabf082e2ba4c6fbfc2adc00"
+          "size": 905792,
+          "sha256": "04c55c0dc2858d9645cac7538dc16434f32e64d684aa8d0a983fbca764c7cabb"
         },
         "esp32c3": {
           "file": "02_hub_basic.esp32c3.bin",
-          "size": 944512,
-          "sha256": "b22c0f5c35164a7b6c00587323ad00a61baa098cebe45c5d992d39221d2f9318"
+          "size": 944656,
+          "sha256": "aef0afa29fccdafd8b74168b6bc82de1b057fb9a50b62ae8ed88afd07b2098e7"
         }
       },
       "source": "firmware/demos/02_hub_basic/"
@@ -142,28 +142,28 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "03_hub_wifi_scan.esp32s3-n16r8.bin",
-          "size": 897536,
-          "sha256": "70f7290b8a025da4a67deaa5ee78d8031319ba755251885e0a9f684ed51a11c2"
+          "size": 897040,
+          "sha256": "ac922ccaa9c3d09b5d092d4d1e3203fa7d1b68e0840815764945e4ebead66bf7"
         },
         "esp32s3": {
           "file": "03_hub_wifi_scan.esp32s3.bin",
-          "size": 894304,
-          "sha256": "3d64dd51f5e1e0a4b061782dc9be00c66842c420cca20901371f0dfe3c73de95"
+          "size": 893824,
+          "sha256": "bdbaac4773a10e4fd589f08a538f8feddae8fe36fce95b0419c1321eaee3908e"
         },
         "esp32": {
           "file": "03_hub_wifi_scan.esp32.bin",
-          "size": 964480,
-          "sha256": "9a352dcc3c3a5d0c4961000562a58df62643cd08d1a3c3da513b97707f75974e"
+          "size": 964032,
+          "sha256": "9176aa067f54d3b579fd99b572118d92f211a0e6ceed5ddad8ff47b5ab712eb8"
         },
         "esp32s2": {
           "file": "03_hub_wifi_scan.esp32s2.bin",
-          "size": 907216,
-          "sha256": "f58e8554f9ae74efb7a9575f6aafe2d07da9d2b72f9d81b7d63b96c977ab254a"
+          "size": 906704,
+          "sha256": "b9ef7331161401b06a4b55d6a27dcdf49129b9ce790cd42d0d8a7467b61f68a7"
         },
         "esp32c3": {
           "file": "03_hub_wifi_scan.esp32c3.bin",
-          "size": 946128,
-          "sha256": "c9ec1ceb9b4b8ce0a74505b6a084a0c68a7396b4b6abd00d38ce9e74a20a88d2"
+          "size": 946352,
+          "sha256": "8b48e2f1925cd5189a3f7454d6256de4335b07911494f896ab7114271fefff8c"
         }
       },
       "source": "firmware/demos/03_hub_wifi_scan/"
@@ -181,37 +181,31 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "04_shower_control.esp32s3-n16r8.bin",
-          "size": 1153888,
-          "sha256": "f90bacc8ef24b5942905fb0575995331da7a0cd939dc7418b4e859d343da6867"
+          "size": 1153968,
+          "sha256": "de54d02f2955093c895fd49f942de6f0536fdd0ded6c908aa296f611d55195db"
         },
         "esp32s3": {
           "file": "04_shower_control.esp32s3.bin",
-          "size": 1150656,
-          "sha256": "1f9095f72799d1d5376a32ffefa5ded314aa9781c07ab536512a497e03fa06b3"
+          "size": 1150736,
+          "sha256": "d39460e82b0200f542be8d4141782e4e9abe5d528b900f6d74a35a5c11e79a67"
         }
       },
       "source": "firmware/demos/04_shower_control/"
     },
     {
       "id": "shower-button",
-      "name": "Hệ thống tắm – bản demo công tắc (6 ô)",
-      "version": "2.0.0",
+      "name": "Hệ thống tắm – demo công tắc + thẻ RFID (6 ô)",
+      "version": "3.0.0",
       "needsWifi": true,
       "targets": [
-        "esp32s3-n16r8",
-        "esp32s3"
+        "esp32s3-n16r8"
       ],
-      "description": "Bản mô phỏng 6 ô tắm, không cần cảm biến. Mỗi ô có 1 công tắc giả lập radar (nhấn giữ = có người) và 1 công tắc giả lập lưu lượng (giữ = nước chảy, số giây giữ = lượng nước). Chân radar/nước: ô1 39/40, ô2 9/10, ô3 11/12, ô4 13/8, ô5 17/18, ô6 21/47. Loa MAX98357A BCLK15/LRC16/DIN7 đọc \"Ô tắm số N\" khi đạt hoặc không đạt. OLED 0.91\" SDA41/SCL42 hiện 6 ô. Lệnh web: shower_target (giây), shower_reset.",
+      "description": "Bản mô phỏng 6 ô tắm, định danh người tắm bằng thẻ RFID. Mỗi ô: công tắc giả lập radar (nhấn giữ = có người), công tắc giả lập lưu lượng (số giây giữ = lượng nước), đầu đọc RC522. Người vào ô quẹt thẻ; chưa quẹt thì nước không được tính. Mỗi lượt tắm (thẻ, ô, đạt/không đạt, số giây) được gửi về Hub, xem ở tab Lượt tắm. Chân radar/nước: 39/40, 9/10, 11/12, 13/8, 17/18, 21/47. RC522: SCK4 MOSI5 MISO6, CS 1/2/14/3/43/0. Loa MAX98357A BCLK15/LRC16/DIN7, OLED SDA41/SCL42. Chỉ cho ESP32-S3 N16R8.",
       "builds": {
         "esp32s3-n16r8": {
           "file": "05_shower_button.esp32s3-n16r8.bin",
-          "size": 1457648,
-          "sha256": "b76fbeb441d04213084ce0ab31bb072cd871d47ade0a92b080055d12cfc58044"
-        },
-        "esp32s3": {
-          "file": "05_shower_button.esp32s3.bin",
-          "size": 1454400,
-          "sha256": "d01f0a32f87284ae8a3b69b9c76765db4383e10a6c3e9d35e90b96b3ad4ca928"
+          "size": 1641952,
+          "sha256": "e564d06b72852a92e708a4b04ce48857d35a67f39e0f2ab38aa62a753c1725f5"
         }
       },
       "source": "firmware/demos/05_shower_button/"

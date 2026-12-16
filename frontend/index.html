@@ -53,6 +53,7 @@
   .grid2 label.chk input { width:auto }
   pre.log:empty { display:none }
   .chk { display:inline-flex; gap:5px; align-items:center; margin-right:12px }
+  .res-dat { color:var(--ok); font-weight:600 } .res-khong_dat { color:var(--err); font-weight:600 } .res-chua_dat { color:var(--muted) }
 </style>
 </head>
 <body>
@@ -92,6 +93,7 @@
 
   <div class="tabs row" style="gap:4px;margin-bottom:12px">
     <button id="tabMon" class="on">Giám sát</button>
+    <button id="tabShower">Lượt tắm</button>
     <button id="tabFlash" hidden>Nạp firmware</button>
     <button id="tabAdmin" hidden>Quản trị</button>
   </div>
@@ -214,6 +216,43 @@
   </div>
 
   <!-- ----- Quản trị ----- -->
+  <!-- ----- Lượt tắm (demo hệ thống tắm có thẻ RFID) ----- -->
+  <div id="viewShower" hidden>
+    <div class="card">
+      <h2>Tổng hợp theo người</h2>
+      <div class="tbl"><table><thead><tr><th>Người tắm</th><th>Số lượt</th><th>Lượt đạt</th><th>Số lần vi phạm</th><th>Lượt gần nhất</th></tr></thead><tbody id="shSum"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <label>Từ</label><input type="date" id="shFrom">
+        <label>đến</label><input type="date" id="shTo">
+        <select id="shResult"><option value="">Mọi kết quả</option><option value="dat">Đạt</option><option value="khong_dat">Không đạt</option><option value="chua_dat">Chưa đạt</option></select>
+        <input id="shQ" placeholder="Tìm tên hoặc mã thẻ" style="width:170px">
+        <button id="shLoad">Xem</button>
+        <a id="shCsv" class="sp" href="#" download><button class="sec" type="button">Xuất Excel (CSV)</button></a>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Vào</th><th>Ra</th><th>Người tắm</th><th>Mã thẻ</th><th>Thiết bị</th><th>Ô</th><th>Kết quả</th><th>Nước</th><th>Vi phạm</th></tr></thead><tbody id="shRows"></tbody></table></div>
+    </div>
+    <div id="shAdmin" hidden>
+      <div class="card">
+        <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Thẻ vừa quẹt</h2><span class="muted" style="font-size:13px">Quẹt thẻ mới ở đầu đọc bất kỳ rồi bấm "Gán tên"</span></div>
+        <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Thiết bị</th><th>Ô</th><th>Mã thẻ</th><th>Người</th><th></th></tr></thead><tbody id="shTaps"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>Người dùng thẻ</h2>
+        <div class="row" style="margin-bottom:10px">
+          <input id="pfUid" placeholder="Mã thẻ (vd 04A1B2C3)" style="width:180px" autocomplete="off">
+          <input id="pfName" placeholder="Họ tên" style="width:200px" autocomplete="off">
+          <input id="pfNote" placeholder="Ghi chú (bộ phận...)" style="width:180px" autocomplete="off">
+          <label class="chk"><input type="checkbox" id="pfActive" checked> Hoạt động</label>
+          <button id="pfSave">Lưu</button><button class="sec" id="pfCancel" hidden>Hủy sửa</button>
+          <span class="err" id="pfMsg"></span>
+        </div>
+        <div class="tbl"><table><thead><tr><th>Họ tên</th><th>Mã thẻ</th><th>Ghi chú</th><th>Trạng thái</th><th></th></tr></thead><tbody id="shPeople"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
   <div id="viewAdmin" hidden>
     <div class="card">
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Người dùng</h2><button class="sm sp" id="btnNewUser">+ Thêm người dùng</button></div>
@@ -282,6 +321,7 @@ function showApp() {
   $('ctrlCard').hidden = me.role === 'viewer';
   switchTab('mon');
   wantWs = true; connectWs(); loadDevices();
+  loadPeople().catch(() => {});
 }
 $('loginForm').onsubmit = async e => {
   e.preventDefault(); $('loginErr').textContent = '';
@@ -298,15 +338,20 @@ $('pwSave').onclick = async () => {
     $('pwOld').value = $('pwNew').value = ''; $('pwMsg').textContent = ''; $('pwCard').hidden = true; alert('Đã đổi mật khẩu');
   } catch (err) { $('pwMsg').textContent = err.message; }
 };
+let curTab = 'mon';
 function switchTab(t) {
-  $('viewMon').hidden = t !== 'mon'; $('viewAdmin').hidden = t !== 'admin'; $('viewFlash').hidden = t !== 'flash';
+  curTab = t;
+  $('viewMon').hidden = t !== 'mon'; $('viewAdmin').hidden = t !== 'admin'; $('viewFlash').hidden = t !== 'flash'; $('viewShower').hidden = t !== 'shower';
   $('tabMon').className = t === 'mon' ? 'on' : ''; $('tabAdmin').className = t === 'admin' ? 'on' : ''; $('tabFlash').className = t === 'flash' ? 'on' : '';
+  $('tabShower').className = t === 'shower' ? 'on' : '';
   if (t === 'admin') loadAdmin();
+  if (t === 'shower') loadShower();
   if (t === 'flash') initFlash();
 }
 $('tabMon').onclick = () => switchTab('mon');
 $('tabFlash').onclick = () => switchTab('flash');
 $('tabAdmin').onclick = () => switchTab('admin');
+$('tabShower').onclick = () => switchTab('shower');
 
 /* ---------- Giám sát ---------- */
 async function loadDevices() {
@@ -349,14 +394,14 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   state:['Trạng thái ô tắm',''], present:['Có người',''], liters:['Nước đã tính','L'], target_l:['Cần đạt','L'], progress:['Tiến độ','%'],
   flow_lpm:['Lưu lượng','L/phút'], nopres_l:['Nước khi không có người','L'], total_l:['Tổng nước lượt này','L'], fails:['Lần không đạt',''], passes:['Lần đạt',''],
   // demo shower-button (đơn vị giây giữ nút)
-  flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'] };
+  card:['Người tắm',''], flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'] };
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
   const label = k => { if (LABELS[k]) return [k, ...LABELS[k]]; const m = /^o(\d+)_(.+)$/.exec(k);
     return m && LABELS[m[2]] ? [m[2], 'Ô ' + m[1] + ' · ' + LABELS[m[2]][0], LABELS[m[2]][1]] : null; };
   const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : (base === 'present' || base === 'flowing') ? (v ? 'CÓ' : 'KHÔNG')
-    : base === 'state' ? (SHOWER_STATE[v] || v) : v;
+    : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—') : v;
   const keys = Object.keys(d);
   const order = Object.keys(LABELS);
   const known = keys.filter(k => !/^o\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
@@ -429,8 +474,71 @@ function connectWs() {
       $('lastSeen').textContent = 'Lần cuối: ' + fmt(m.ts);
     }
     else if (m.type === 'command_update' && m.device_id === current) upsertCmd(m);
+    else if (m.type === 'shower_session' && curTab === 'shower') loadShowerData();
+    else if (m.type === 'card_tap') { shTaps.unshift(m); shTaps.length = Math.min(shTaps.length, 50); if (curTab === 'shower') renderTaps(); }
   };
 }
+
+/* ---------- Lượt tắm (thẻ RFID) ---------- */
+let peopleByUid = {}, shPeople = [], shTaps = [], pfEditing = null;
+const RESULT_VI = { dat: 'Đạt', khong_dat: 'Không đạt', chua_dat: 'Chưa đạt' };
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+function shQuery() {
+  const p = new URLSearchParams();
+  for (const [k, id] of [['from', 'shFrom'], ['to', 'shTo'], ['result', 'shResult'], ['q', 'shQ']]) if ($(id).value) p.set(k, $(id).value);
+  return p.toString();
+}
+async function loadPeople() {
+  shPeople = await api('/api/shower/people');
+  peopleByUid = Object.fromEntries(shPeople.map(p => [p.card_uid, p.name]));
+}
+async function loadShowerData() {
+  const q = shQuery();
+  $('shCsv').href = '/api/shower/sessions.csv?' + q;
+  const [rows, sum] = await Promise.all([api('/api/shower/sessions?' + q), api('/api/shower/summary?from=' + $('shFrom').value + '&to=' + $('shTo').value)]);
+  $('shRows').innerHTML = rows.map(r => `<tr><td>${fmt(r.started_at)}</td><td>${fmt(r.ended_at)}</td>
+    <td>${esc(r.person_name || (r.card_uid ? 'Thẻ chưa đăng ký' : 'Không quẹt thẻ'))}</td><td class="muted">${esc(r.card_uid || '')}</td>
+    <td>${esc(r.device_name || r.device_id)}</td><td>${esc(r.stall)}</td><td class="res-${esc(r.result)}">${esc(RESULT_VI[r.result] || r.result)}</td>
+    <td>${esc(r.water_s)}/${esc(r.target_s)}</td><td>${esc(r.fails)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Chưa có lượt tắm nào</td></tr>';
+  $('shSum').innerHTML = sum.map(r => `<tr><td>${esc(r.person)}</td><td>${r.sessions}</td><td class="res-dat">${r.passed}</td><td>${r.fails || 0}</td><td>${fmt(r.last_at)}</td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Không có dữ liệu trong khoảng ngày đã chọn</td></tr>';
+}
+function renderTaps() {
+  $('shTaps').innerHTML = shTaps.map(t => `<tr><td>${fmt(t.ts)}</td><td>${esc(t.device_id)}</td><td>${esc(t.stall)}</td><td>${esc(t.uid)}</td>
+    <td>${esc(peopleByUid[t.uid] || '')}${peopleByUid[t.uid] ? '' : '<span class="err">chưa đăng ký</span>'}</td>
+    <td>${peopleByUid[t.uid] ? '' : `<button class="sm" data-assign="${esc(t.uid)}">Gán tên</button>`}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">Chưa có thẻ nào được quẹt từ khi server khởi động</td></tr>';
+}
+function renderPeople() {
+  $('shPeople').innerHTML = shPeople.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.card_uid)}</td><td class="muted">${esc(p.note || '')}</td>
+    <td>${p.active ? 'Hoạt động' : '<span class="err">Đã khóa</span>'}</td>
+    <td><button class="sec sm" data-pedit="${p.id}">Sửa</button> <button class="danger sm" data-pdel="${p.id}">Xóa</button></td></tr>`).join('')
+    || '<tr><td colspan="5" class="muted">Chưa có ai</td></tr>';
+}
+function pfReset() { pfEditing = null; $('pfUid').value = $('pfName').value = $('pfNote').value = ''; $('pfActive').checked = true; $('pfCancel').hidden = true; $('pfMsg').textContent = ''; }
+async function loadShower() {
+  if (!$('shFrom').value) $('shFrom').value = $('shTo').value = today();
+  $('shAdmin').hidden = me.role !== 'admin';
+  await loadPeople();
+  if (me.role === 'admin') { shTaps = await api('/api/shower/taps'); renderTaps(); renderPeople(); }
+  await loadShowerData();
+}
+$('shLoad').onclick = () => loadShowerData().catch(e => alert(e.message));
+$('shTaps').onclick = e => { const u = e.target.dataset.assign; if (u) { pfReset(); $('pfUid').value = u; $('pfName').focus(); } };
+$('shPeople').onclick = async e => {
+  const ed = e.target.dataset.pedit, del = e.target.dataset.pdel;
+  if (ed) { const p = shPeople.find(x => x.id == ed); pfEditing = p.id; $('pfUid').value = p.card_uid; $('pfName').value = p.name; $('pfNote').value = p.note || ''; $('pfActive').checked = p.active; $('pfCancel').hidden = false; }
+  if (del) { const p = shPeople.find(x => x.id == del); if (!confirm(`Xóa ${p.name} (thẻ ${p.card_uid})? Lượt tắm cũ vẫn giữ tên.`)) return;
+    try { await api('/api/shower/people/' + del, 'DELETE'); await loadPeople(); renderPeople(); renderTaps(); } catch (err) { alert(err.message); } }
+};
+$('pfCancel').onclick = pfReset;
+$('pfSave').onclick = async () => {
+  const body = { card_uid: $('pfUid').value, name: $('pfName').value, note: $('pfNote').value, active: $('pfActive').checked };
+  try {
+    if (pfEditing) await api('/api/shower/people/' + pfEditing, 'PATCH', body); else await api('/api/shower/people', 'POST', body);
+    pfReset(); await loadPeople(); renderPeople(); renderTaps(); loadShowerData();
+  } catch (err) { $('pfMsg').textContent = err.message; }
+};
 
 /* ---------- Quản trị ---------- */
 async function loadAdmin() { await Promise.all([loadUsers(), loadDevAdmin(), loadAudit()]); }

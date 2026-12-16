@@ -8,11 +8,19 @@
  *  - Đủ số giây cài đặt => loa đọc "Ô tắm số N. Bạn đã tắm đạt yêu cầu".
  *  - Loa MAX98357A: BCLK 15, LRC 16, DIN 7. OLED 0.91" SSD1306: SDA 41, SCL 42.
  *  - LED RGB onboard: đỏ = có ô không đạt, tím = vừa có ô đạt, xanh dương = có ô đang tắm.
+ *  - Thẻ RFID (RC522 mỗi ô, SPI SCK4 MOSI5 MISO6, CS 1/2/14/3/43/0): người vào ô quẹt thẻ,
+ *    loa đọc "Ô tắm số N. Đã nhận thẻ...". Chưa quẹt thẻ thì nước không được tính và loa nhắc.
+ *    Hết lượt (hoặc người khác quẹt thẻ) => gửi bản ghi lượt tắm (thẻ, ô, kết quả, số giây)
+ *    về Hub; mất mạng thì giữ tối đa 20 bản ghi và gửi lại khi có mạng.
+ *    Ô không gắn đầu đọc vẫn chạy như cũ (không cần thẻ).
  *  - Lệnh web: shower_target {liters: số giây}, shower_reset {stall: 0 = tất cả}, rgb.
- *  - Lệnh Serial 115200: status | target <giây> | nopres <giây> | reset [ô] | play start|pass|fail [ô]
+ *  - Lệnh Serial 115200: status | target <giây> | nopres <giây> | reset [ô] | the <ô> <uid> (giả lập quẹt thẻ)
+ *    | play start|pass|fail [ô]
  */
 #include <HubClient.h>
 #include <Preferences.h>
+#include <SPI.h>
+#include <MFRC522.h>
 #include "shower_config.h"
 #include "shower_audio.h"
 #include "oled.h"
@@ -44,7 +52,29 @@ struct Stall {
   float validS = 0, noPresS = 0, totalS = 0;
   uint16_t failCount = 0, passCount = 0;
   uint32_t lastRadarMs = 0, lastActivityMs = 0, lastFailMs = 0;
+  // RFID
+  MFRC522 *rfid = nullptr;
+  bool hasReader = false;
+  String uid;                       // thẻ đang gắn với ô ("" = chưa quẹt)
+  String lastUid;
+  uint32_t startMs = 0, lastTapMs = 0, lastCardNeedMs = 0;
 };
+
+// Bản ghi lượt tắm chờ gửi về Hub (server trả event_ack theo sid)
+struct SessionRec {
+  char sid[24];
+  char uid[24];
+  uint8_t stall;
+  const char *result;
+  float waterS, targetS;
+  uint16_t fails;
+  uint32_t durationS, endedMs, sentMs;
+};
+static const int QMAX = 20;
+SessionRec recQ[QMAX];
+int recCount = 0;
+uint32_t sessSeq = 0;
+char bootId[9];
 
 HubClient hub;
 bool hubOk = false;
@@ -60,6 +90,37 @@ static void setState(Stall &s, StallState st) {
   Serial.printf("[O%u] %s -> %s\n", s.id, STATE_NAME[s.state], STATE_NAME[st]);
   s.state = st;
   pushNow = true;
+}
+
+static bool needCard(const Stall &s) { return s.hasReader && !s.uid.length(); }
+
+static void queueSession(Stall &s, uint32_t now) {
+  if (!s.uid.length() && s.totalS <= 0) return;          // không có gì để ghi
+  if (recCount == QMAX) { memmove(recQ, recQ + 1, sizeof(SessionRec) * (QMAX - 1)); recCount--; }
+  SessionRec &r = recQ[recCount++];
+  snprintf(r.sid, sizeof(r.sid), "%s-%lu", bootId, (unsigned long)++sessSeq);
+  snprintf(r.uid, sizeof(r.uid), "%s", s.uid.c_str());
+  r.stall = s.id;
+  r.result = s.state == ST_PASSED ? "dat" : s.failCount ? "khong_dat" : "chua_dat";
+  r.waterS = s.validS;
+  r.targetS = targetS;
+  r.fails = s.failCount;
+  r.durationS = s.startMs ? (now - s.startMs) / 1000 : 0;
+  r.endedMs = now;
+  r.sentMs = 0;
+  Serial.printf("[O%u] Ghi luot tam: the=%s ket_qua=%s %.1f/%.1f s, vi pham %u\n", s.id,
+                r.uid[0] ? r.uid : "(khong the)", r.result, r.waterS, r.targetS, r.fails);
+}
+
+static void resetSession(Stall &s);
+
+// Kết thúc lượt: ghi bản ghi, bỏ gắn thẻ, về trạng thái chờ
+static void finishSession(Stall &s, uint32_t now) {
+  queueSession(s, now);
+  s.uid = "";
+  s.startMs = 0;
+  s.lastCardNeedMs = 0;
+  resetSession(s);
 }
 
 static void resetSession(Stall &s) {
@@ -97,14 +158,23 @@ static void tick(Stall &s, uint32_t now, float dt) {
   s.totalS += sec;
   if (s.present || s.flowing) s.lastActivityMs = now;
 
-  if (s.state == ST_IDLE && s.flowing) setState(s, ST_SHOWERING);
+  if (s.state == ST_IDLE && s.flowing) { setState(s, ST_SHOWERING); if (!s.startMs) s.startMs = now; }
 
   if (s.state == ST_SHOWERING || s.state == ST_FAILED) {
     if (s.present) {
       if (s.flowing) {
         if (s.state == ST_FAILED) setState(s, ST_SHOWERING);
-        if (!s.startAnnounced) { s.startAnnounced = true; if (ANNOUNCE_START) audioPlay(SND_START, s.id); }
-        s.validS += sec;
+        if (needCard(s)) {
+          // có người, nước chảy nhưng chưa quẹt thẻ: không tính, nhắc quẹt thẻ
+          if (!s.lastCardNeedMs || now - s.lastCardNeedMs >= CARD_NEED_REPEAT_MS) {
+            s.lastCardNeedMs = now;
+            Serial.printf("[O%u] Chua quet the: nuoc khong duoc tinh\n", s.id);
+            audioPlay(SND_CARD_NEED, s.id);
+          }
+        } else {
+          if (!s.startAnnounced) { s.startAnnounced = true; if (ANNOUNCE_START) audioPlay(SND_START, s.id); }
+          s.validS += sec;
+        }
       }
       s.noPresS = 0;
     } else if (s.flowing) {
@@ -132,11 +202,107 @@ static void tick(Stall &s, uint32_t now, float dt) {
     }
   }
 
-  if (s.state != ST_IDLE && now - s.lastActivityMs >= SESSION_END_MS) {
+  if ((s.state != ST_IDLE || s.uid.length()) && now - s.lastActivityMs >= SESSION_END_MS) {
     Serial.printf("[O%u] Ket thuc luot: %s, tinh %.1f s / tong %.1f s, %u lan vi pham\n", s.id,
                   s.state == ST_PASSED ? "DAT" : "KHONG DAT", s.validS, s.totalS, s.failCount);
-    resetSession(s);
+    finishSession(s, now);
   }
+}
+
+// ---------------------------------------------------------------- RFID ----
+static void sendCardEvent(const Stall &s, const String &uid) {
+  if (!hubOk || !hub.connected()) return;
+  JsonDocument d;
+  d["type"] = "event";
+  d["kind"] = "card";
+  d["stall"] = s.id;
+  d["uid"] = uid;
+  hub.sendJson(d);
+}
+
+static void onCard(Stall &s, const String &uid, uint32_t now) {
+  Serial.printf("[O%u] Quet the %s\n", s.id, uid.c_str());
+  sendCardEvent(s, uid);
+  if (uid == s.uid) return;                               // cùng người quẹt lại: bỏ qua
+  if (s.uid.length()) finishSession(s, now);   // người khác vào ô: chốt lượt của người trước
+  s.uid = uid;
+  s.startMs = now;
+  s.lastActivityMs = now;
+  s.lastCardNeedMs = 0;
+  pushNow = true;
+  audioPlay(SND_CARD_OK, s.id);
+}
+
+static void rfidBegin() {
+  if (!RFID_ENABLED) return;
+  for (uint8_t i = 0; i < STALL_COUNT; i++) { pinMode(RFID_CS_PINS[i], OUTPUT); digitalWrite(RFID_CS_PINS[i], HIGH); }
+  SPI.begin(RFID_SCK_PIN, RFID_MISO_PIN, RFID_MOSI_PIN, -1);
+  pinMode(RFID_MISO_PIN, INPUT_PULLUP);   // không có đầu đọc => đọc ra 0xFF
+  for (uint8_t i = 0; i < STALL_COUNT; i++) {
+    Stall &s = stalls[i];
+    s.rfid = new MFRC522(RFID_CS_PINS[i], MFRC522::UNUSED_PIN);
+    s.rfid->PCD_Init();
+    byte v = s.rfid->PCD_ReadRegister(MFRC522::VersionReg);
+    s.hasReader = v != 0x00 && v != 0xFF;
+    Serial.printf("[O%u] RC522 CS GPIO%u: %s (version 0x%02X)\n", s.id, RFID_CS_PINS[i],
+                  s.hasReader ? "OK" : "khong co => o nay khong can the", v);
+  }
+}
+
+static void rfidPoll(uint32_t now) {
+  static uint32_t last = 0;
+  static uint8_t idx = 0;
+  if (!RFID_ENABLED || now - last < RFID_POLL_MS) return;
+  last = now;
+  for (uint8_t k = 0; k < STALL_COUNT; k++) {             // tìm ô kế tiếp có đầu đọc
+    idx = (idx + 1) % STALL_COUNT;
+    if (stalls[idx].hasReader) break;
+  }
+  Stall &s = stalls[idx];
+  if (!s.hasReader) return;
+  if (!s.rfid->PICC_IsNewCardPresent() || !s.rfid->PICC_ReadCardSerial()) return;
+  String uid;
+  for (byte i = 0; i < s.rfid->uid.size; i++) {
+    char h[3];
+    snprintf(h, sizeof(h), "%02X", s.rfid->uid.uidByte[i]);
+    uid += h;
+  }
+  s.rfid->PICC_HaltA();
+  if (uid == s.lastUid && now - s.lastTapMs < 1500) return;   // chống đọc lặp
+  s.lastUid = uid;
+  s.lastTapMs = now;
+  onCard(s, uid, now);
+}
+
+// Gửi bản ghi lượt tắm đang chờ (gửi lại sau 5 s nếu chưa có event_ack)
+static void flushSessions(uint32_t now) {
+  if (!hubOk || !hub.connected() || !recCount) return;
+  SessionRec &r = recQ[0];
+  if (r.sentMs && now - r.sentMs < 5000) return;
+  JsonDocument d;
+  d["type"] = "event";
+  d["kind"] = "shower_session";
+  d["sid"] = r.sid;
+  d["stall"] = r.stall;
+  d["uid"] = r.uid;
+  d["result"] = r.result;
+  d["water_s"] = roundf(r.waterS * 10) / 10;
+  d["target_s"] = r.targetS;
+  d["fails"] = r.fails;
+  d["duration_s"] = r.durationS;
+  d["ended_ago_s"] = (now - r.endedMs) / 1000;
+  if (hub.sendJson(d)) r.sentMs = now ? now : 1;
+}
+
+static void onHubMessage(const String &type, JsonDocument &d) {
+  if (type != "event_ack") return;
+  const char *sid = d["sid"] | "";
+  for (int i = 0; i < recCount; i++)
+    if (!strcmp(recQ[i].sid, sid)) {
+      memmove(recQ + i, recQ + i + 1, sizeof(SessionRec) * (recCount - i - 1));
+      recCount--;
+      break;
+    }
 }
 
 static void updateLed(uint32_t now) {
@@ -175,8 +341,10 @@ static void updateOled(uint32_t now) {
     if (s.state == ST_PASSED) strcpy(v, " DAT");
     else if (s.state == ST_FAILED) strcpy(v, blink ? " LOI" : "");
     else if (s.state == ST_IDLE) strcpy(v, "  --");
+    else if (needCard(s) && s.present) strcpy(v, blink ? "THE?" : "");
     else snprintf(v, sizeof(v), "%4.1f", s.validS);
-    snprintf(b, sizeof(b), "%u%c%c%s", s.id, s.present ? '*' : ' ', s.flowing ? '~' : ' ', v);
+    snprintf(b, sizeof(b), "%u%c%c%c%s", s.id, s.present ? '*' : ' ', s.flowing ? '~' : ' ',
+             s.uid.length() ? '#' : ' ', v);
     oled.text((i & 1) ? 66 : 0, 8 + (i / 2) * 8, b);
   }
   if (STALL_COUNT > 1) for (int y = 8; y < 32; y += 2) oled.pixel(62, y);
@@ -196,19 +364,22 @@ static void addTelemetry(JsonObject t) {
     t[px + "water_s"] = r1(s.validS);
     t[px + "fails"] = s.failCount;
     t[px + "passes"] = s.passCount;
+    if (s.hasReader) t[px + "card"] = s.uid;
   }
+  if (recCount) t["queued_sessions"] = recCount;
 }
 
 static void printStatus() {
   for (auto &s : stalls)
-    Serial.printf("[O%u] %-9s nguoi=%d nuoc=%d tinh %.1f/%.1f s, khong nguoi %.1f s, dat %u, vi pham %u\n", s.id,
-                  STATE_NAME[s.state], s.present, s.flowing, s.validS, targetS, s.noPresS, s.passCount, s.failCount);
-  Serial.printf("target=%.1f s, nopres=%.1f s, hub=%s\n", targetS, noPresLimit,
-                !hubOk ? "chua cau hinh" : hub.connected() ? "online" : "offline");
+    Serial.printf("[O%u] %-9s nguoi=%d nuoc=%d tinh %.1f/%.1f s, khong nguoi %.1f s, dat %u, vi pham %u, the=%s%s\n",
+                  s.id, STATE_NAME[s.state], s.present, s.flowing, s.validS, targetS, s.noPresS, s.passCount,
+                  s.failCount, s.uid.length() ? s.uid.c_str() : "-", s.hasReader ? "" : " (khong dau doc)");
+  Serial.printf("target=%.1f s, nopres=%.1f s, hub=%s, luot cho gui=%d\n", targetS, noPresLimit,
+                !hubOk ? "chua cau hinh" : hub.connected() ? "online" : "offline", recCount);
 }
 
 static void setTarget(float v) { targetS = v; prefs.putFloat("target", v); pushNow = true; }
-static void resetStalls(int n) { for (auto &s : stalls) if (!n || s.id == n) resetSession(s); }
+static void resetStalls(int n) { for (auto &s : stalls) if (!n || s.id == n) finishSession(s, millis()); }
 
 static void handleSerial() {
   static String line;
@@ -225,13 +396,22 @@ static void handleSerial() {
     if (cmd == "target" && v > 0) setTarget(v);
     else if (cmd == "nopres" && v > 0) { noPresLimit = v; prefs.putFloat("nopres", v); }
     else if (cmd == "reset") resetStalls(arg.toInt());
+    else if (cmd == "the") {   // giả lập quẹt thẻ: the <ô> <uid hex>
+      int sp2 = arg.indexOf(' ');
+      int n = sp2 > 0 ? arg.substring(0, sp2).toInt() : 0;
+      String uid = sp2 > 0 ? arg.substring(sp2 + 1) : "";
+      uid.trim();
+      uid.toUpperCase();
+      if (n >= 1 && n <= STALL_COUNT && uid.length() >= 4 && uid.length() <= 20) onCard(stalls[n - 1], uid, millis());
+      else Serial.println("Dung: the <o 1-6> <uid hex>, vd: the 2 04A1B2C3");
+    }
     else if (cmd == "play") {
       int sp2 = arg.indexOf(' ');
       String what = sp2 > 0 ? arg.substring(0, sp2) : arg;
       uint8_t st = sp2 > 0 ? arg.substring(sp2 + 1).toInt() : 0;
       audioPlay(what == "start" ? SND_START : what == "pass" ? SND_PASS : SND_FAIL, st);
     }
-    else if (cmd != "status") Serial.println("Lenh: status | target <giay> | nopres <giay> | reset [o] | play start|pass|fail [o]");
+    else if (cmd != "status") Serial.println("Lenh: status | target <giay> | nopres <giay> | reset [o] | the <o> <uid> | play start|pass|fail [o]");
     printStatus();
     line = "";
   }
@@ -255,15 +435,18 @@ void setup() {
     Serial.printf("[O%u] cong tac radar GPIO%u (%s), cong tac nuoc GPIO%u\n", s.id, STALL_PINS[i].radarBtn,
                   RADAR_BTN_TOGGLE ? "nhan doi trang thai" : "nhan giu = co nguoi", STALL_PINS[i].flowBtn);
   }
+  snprintf(bootId, sizeof(bootId), "%08lx", (unsigned long)esp_random());
+  rfidBegin();
   audioBegin();
   Serial.printf("[oled] %s\n", oled.begin(OLED_SDA_PIN, OLED_SCL_PIN, OLED_ADDR) ? "OK" : "khong tim thay (kiem tra SDA/SCL)");
 
-  hubOk = hub.begin("shower-button", "2.0.0");
+  hubOk = hub.begin("shower-button", "3.0.0");
   if (!hubOk) {
     Serial.println("[hub] Chua co cau hinh WiFi/server: chay doc lap.");
   } else {
     hub.interval = 2000;
     hub.onTelemetry(addTelemetry);
+    hub.onMessage(onHubMessage);
     hub.onCommand([](const String &cmd, JsonObject p, String &msg) {
       if (cmd == "shower_target") {
         float v = p["liters"] | 0.0f;   // bản công tắc: đơn vị là giây
@@ -290,10 +473,12 @@ void loop() {
     lastTick = now;
     for (auto &s : stalls) tick(s, now, dt);
   }
+  rfidPoll(now);
   updateLed(now);
   updateOled(now);
   if (hubOk) {
     hub.loop();
     if (pushNow && hub.connected()) { pushNow = false; hub.sendTelemetry(); }
+    flushSessions(now);
   }
 }

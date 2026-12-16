@@ -18,6 +18,16 @@ static const StallPins STALL_PINS[6] = {
 };
 #define BTN_DEBOUNCE_MS 30
 
+// ---- Đầu đọc thẻ RFID RC522 (13.56 MHz), mỗi ô 1 đầu đọc, chung bus SPI ----
+// RST của mọi RC522 nối 3V3. Ô nào không gắn đầu đọc thì ô đó chạy như cũ (không cần thẻ).
+#define RFID_ENABLED  true
+#define RFID_SCK_PIN  4
+#define RFID_MOSI_PIN 5
+#define RFID_MISO_PIN 6
+static const uint8_t RFID_CS_PINS[6] = {1, 2, 14, 3, 43, 0};   // chân SDA(SS) của RC522 ô 1..6
+#define RFID_POLL_MS      50     // mỗi lần quét 1 đầu đọc => mỗi ô được quét ~0,3 s/lần
+#define CARD_NEED_REPEAT_MS 8000 // có người + nước chảy mà chưa quẹt thẻ => nhắc lại mỗi 8 s
+
 // false: công tắc radar dạng nhấn nhả, KHÔNG giữ trạng thái (đang nhấn = có người)
 // true : mỗi lần nhấn đổi Có người <-> Không có người
 #define RADAR_BTN_TOGGLE false

@@ -332,6 +332,141 @@ app.get('/api/admin/audit', admin, wrap(async (req, res) => {
   res.json((await pool.query('SELECT * FROM audit_log ORDER BY id DESC LIMIT $1', [limit])).rows);
 }));
 
+// ---------- Demo tắm: người dùng thẻ RFID + lượt tắm ----------
+const UID_RE = /^[0-9A-F]{4,20}$/;
+const RESULTS = ['dat', 'khong_dat', 'chua_dat'];
+const recentTaps = [];   // thẻ vừa quẹt (giữ trong RAM, 50 lần gần nhất) để đăng ký thẻ mới
+const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+
+async function personByUid(uid) {
+  if (!uid) return null;
+  return (await pool.query('SELECT id, name FROM shower_people WHERE card_uid=$1', [uid])).rows[0] || null;
+}
+
+async function handleDeviceEvent(ws, devId, m) {
+  const uid = typeof m.uid === 'string' ? m.uid.toUpperCase() : '';
+  if (uid && !UID_RE.test(uid)) return;
+  if (m.kind === 'card') {
+    if (!uid || !Number.isInteger(m.stall)) return;
+    const p = await personByUid(uid);
+    const tap = { device_id: devId, stall: m.stall, uid, name: p ? p.name : null, ts: new Date().toISOString() };
+    recentTaps.unshift(tap); recentTaps.length = Math.min(recentTaps.length, 50);
+    broadcast({ type: 'card_tap', ...tap }, devId);
+  } else if (m.kind === 'shower_session') {
+    const sid = String(m.sid || '').slice(0, 40);
+    if (!sid || !int(m.stall, 1, 32) || !RESULTS.includes(m.result)) return;
+    const ago = num(m.ended_ago_s, 0, 30 * 86400) ? m.ended_ago_s : 0;
+    const dur = num(m.duration_s, 0, 86400) ? m.duration_s : 0;
+    const p = await personByUid(uid);
+    const r = await pool.query(`
+      INSERT INTO shower_sessions(device_id, sid, stall, card_uid, person_name, result, water_s, target_s, fails, ended_at, started_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9, now() - make_interval(secs => $10::float8), now() - make_interval(secs => $10::float8 + $11::float8))
+      ON CONFLICT (device_id, sid) DO NOTHING RETURNING *`,
+      [devId, sid, m.stall, uid || null, p ? p.name : null, m.result,
+       num(m.water_s, 0, 1e6) ? m.water_s : 0, num(m.target_s, 0, 1e6) ? m.target_s : 0,
+       int(m.fails, 0, 10000) ? m.fails : 0, ago, dur]);
+    ws.send(JSON.stringify({ type: 'event_ack', sid }));   // kể cả khi trùng: thiết bị bỏ khỏi hàng đợi
+    if (r.rowCount) broadcast({ type: 'shower_session', ...r.rows[0] }, devId);
+  }
+}
+
+async function listSessions(req, limit) {
+  const q = req.query, w = [], v = [];
+  const add = (cond, ...vals) => { let c = cond; for (const val of vals) { v.push(val); c = c.replace('?', '$' + v.length); } w.push(c); };
+  if (req.user.devices !== null) add('s.device_id = ANY(?)', [...req.user.devices]);
+  if (q.device) add('s.device_id = ?', String(q.device));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.from || '')) add('s.ended_at >= ?::date', q.from);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(q.to || '')) add("s.ended_at < ?::date + interval '1 day'", q.to);
+  if (RESULTS.includes(q.result)) add('s.result = ?', q.result);
+  if (q.q) { const t = '%' + String(q.q).slice(0, 64) + '%'; add("(COALESCE(p.name, s.person_name, '') ILIKE ? OR COALESCE(s.card_uid, '') ILIKE ?)", t, t); }
+  v.push(limit);
+  const r = await pool.query(`
+    SELECT s.id, s.device_id, d.name AS device_name, s.stall, s.card_uid, COALESCE(s.person_name, p.name) AS person_name,
+           s.result, s.water_s, s.target_s, s.fails, s.started_at, s.ended_at
+    FROM shower_sessions s LEFT JOIN shower_people p ON p.card_uid = s.card_uid LEFT JOIN devices d ON d.id = s.device_id
+    ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY s.ended_at DESC LIMIT $${v.length}`, v);
+  return r.rows;
+}
+
+app.get('/api/shower/sessions', auth(), wrap(async (req, res) => {
+  res.json(await listSessions(req, Math.min(parseInt(req.query.limit) || 200, 2000)));
+}));
+
+const RESULT_VI = { dat: 'Đạt', khong_dat: 'Không đạt', chua_dat: 'Chưa đạt (chưa đủ nước)' };
+app.get('/api/shower/sessions.csv', auth(), wrap(async (req, res) => {
+  const rows = await listSessions(req, 50000);
+  const cell = (x) => { const t = x === null || x === undefined ? '' : String(x); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const fmtT = (t) => t ? new Date(t).toLocaleString('vi-VN', { timeZone: process.env.TZ_REPORT || 'Asia/Ho_Chi_Minh' }) : '';
+  const lines = [['Thời gian vào', 'Thời gian ra', 'Người tắm', 'Mã thẻ', 'Thiết bị', 'Ô', 'Kết quả', 'Nước đã tính', 'Mức cần đạt', 'Số lần vi phạm']]
+    .concat(rows.map(r => [fmtT(r.started_at), fmtT(r.ended_at), r.person_name || (r.card_uid ? 'Thẻ chưa đăng ký' : 'Không quẹt thẻ'),
+      r.card_uid || '', r.device_name || r.device_id, r.stall, RESULT_VI[r.result] || r.result, r.water_s, r.target_s, r.fails]));
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="luot-tam-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send('\ufeff' + lines.map(l => l.map(cell).join(',')).join('\r\n'));   // BOM để Excel đọc đúng tiếng Việt
+}));
+
+// Tổng hợp theo người trong khoảng ngày (mặc định hôm nay)
+app.get('/api/shower/summary', auth(), wrap(async (req, res) => {
+  const day = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null;
+  const from = day(req.query.from), to = day(req.query.to);
+  const v = [from, to], w = ["s.ended_at >= COALESCE($1::date, current_date)", "s.ended_at < COALESCE($2::date, current_date) + interval '1 day'"];
+  if (req.user.devices !== null) { v.push([...req.user.devices]); w.push('s.device_id = ANY($3)'); }
+  const r = await pool.query(`
+    SELECT COALESCE(s.person_name, p.name, CASE WHEN s.card_uid IS NULL THEN 'Không quẹt thẻ' ELSE 'Thẻ ' || s.card_uid END) AS person,
+           count(*)::int AS sessions, count(*) FILTER (WHERE s.result = 'dat')::int AS passed,
+           sum(s.fails)::int AS fails, max(s.ended_at) AS last_at
+    FROM shower_sessions s LEFT JOIN shower_people p ON p.card_uid = s.card_uid
+    WHERE ${w.join(' AND ')} GROUP BY 1 ORDER BY 1`, v);
+  res.json(r.rows);
+}));
+
+app.get('/api/shower/people', auth(), wrap(async (_, res) => {
+  res.json((await pool.query('SELECT * FROM shower_people ORDER BY name')).rows);
+}));
+
+app.get('/api/shower/taps', admin, (req, res) => res.json(recentTaps));
+
+const personBody = (b) => {
+  const card_uid = String(b.card_uid || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+  const name = String(b.name || '').trim().slice(0, 80);
+  const note = String(b.note || '').trim().slice(0, 200) || null;
+  if (!UID_RE.test(card_uid)) return { error: 'Mã thẻ phải là 4-20 ký tự hex (vd 04A1B2C3)' };
+  if (!name) return { error: 'Chưa nhập tên' };
+  return { card_uid, name, note, active: b.active !== false };
+};
+
+app.post('/api/shower/people', admin, wrap(async (req, res) => {
+  const p = personBody(req.body || {});
+  if (p.error) return res.status(400).json(p);
+  const r = await pool.query('INSERT INTO shower_people(card_uid, name, note, active) VALUES($1,$2,$3,$4) ON CONFLICT (card_uid) DO NOTHING RETURNING *',
+    [p.card_uid, p.name, p.note, p.active]);
+  if (!r.rowCount) return res.status(409).json({ error: 'Thẻ này đã được gán cho người khác' });
+  audit(req.user.username, 'card_add', `${p.card_uid} -> ${p.name}`, req.ip);
+  res.json(r.rows[0]);
+}));
+
+app.patch('/api/shower/people/:id', admin, wrap(async (req, res) => {
+  const p = personBody(req.body || {});
+  if (p.error) return res.status(400).json(p);
+  try {
+    const r = await pool.query('UPDATE shower_people SET card_uid=$2, name=$3, note=$4, active=$5 WHERE id=$1 RETURNING *',
+      [parseInt(req.params.id), p.card_uid, p.name, p.note, p.active]);
+    if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy' });
+    audit(req.user.username, 'card_update', `${p.card_uid} -> ${p.name}${p.active ? '' : ' (khóa)'}`, req.ip);
+    res.json(r.rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Thẻ này đã được gán cho người khác' });
+    throw e;
+  }
+}));
+
+app.delete('/api/shower/people/:id', admin, wrap(async (req, res) => {
+  const r = await pool.query('DELETE FROM shower_people WHERE id=$1 RETURNING card_uid, name', [parseInt(req.params.id)]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy' });
+  audit(req.user.username, 'card_delete', `${r.rows[0].card_uid} (${r.rows[0].name})`, req.ip);
+  res.json({ ok: true });
+}));
+
 app.use((err, req, res, next) => {
   console.error('[error]', err);
   res.status(500).json({ error: 'Lỗi máy chủ' });
@@ -390,6 +525,8 @@ wssDevice.on('connection', async (ws) => {
         await pool.query('INSERT INTO telemetry(device_id, data) VALUES($1,$2)', [id, m.data || {}]);
         await pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [id]);
         broadcast({ type: 'telemetry', device_id: id, data: m.data, ts: new Date().toISOString() }, id);
+      } else if (m.type === 'event') {
+        await handleDeviceEvent(ws, id, m);
       } else if (m.type === 'ack') {
         const status = m.ok ? 'ok' : 'error';
         await pool.query('UPDATE commands SET status=$2, result=$3, acked_at=now() WHERE id=$1 AND device_id=$4',
@@ -449,6 +586,31 @@ async function migrate() {
       ip       TEXT
     );
     ALTER TABLE commands ADD COLUMN IF NOT EXISTS user_name TEXT;
+    CREATE TABLE IF NOT EXISTS shower_people (
+      id         SERIAL PRIMARY KEY,
+      card_uid   TEXT NOT NULL UNIQUE,
+      name       TEXT NOT NULL,
+      note       TEXT,
+      active     BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS shower_sessions (
+      id          BIGSERIAL PRIMARY KEY,
+      device_id   TEXT NOT NULL,
+      sid         TEXT NOT NULL,
+      stall       INT  NOT NULL,
+      card_uid    TEXT,
+      person_name TEXT,
+      result      TEXT NOT NULL,
+      water_s     REAL,
+      target_s    REAL,
+      fails       INT,
+      started_at  TIMESTAMPTZ,
+      ended_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (device_id, sid)
+    );
+    CREATE INDEX IF NOT EXISTS idx_shower_sessions_ended ON shower_sessions(ended_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_shower_sessions_card ON shower_sessions(card_uid);
   `);
   const n = (await pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n;
   if (n === 0) {
