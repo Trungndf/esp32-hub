@@ -116,6 +116,9 @@ const COMMANDS = {
   interval: (p) => int(p.ms, 500, 600000) ? { ms: p.ms } : null,
   reboot:   () => ({}),
   scan:     () => ({}),   // demo hub-wifi-scan
+  // demo shower-control
+  shower_target: (p) => typeof p.liters === 'number' && p.liters >= 1 && p.liters <= 500 ? { liters: Math.round(p.liters * 10) / 10 } : null,
+  shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 7) ? { stall: p.stall } : null,
 };
 
 // ---------- API: xác thực ----------

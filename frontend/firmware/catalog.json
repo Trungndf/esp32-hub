@@ -167,6 +167,30 @@
         }
       },
       "source": "firmware/demos/03_hub_wifi_scan/"
+    },
+    {
+      "id": "shower-control",
+      "name": "Hệ thống tắm có kiểm soát",
+      "version": "1.0.0",
+      "needsWifi": true,
+      "targets": [
+        "esp32s3-n16r8",
+        "esp32s3"
+      ],
+      "description": "Cảm biến lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Nước chỉ được tính khi có người trong ô; xả nước khi không có người thì loa báo tắm không đạt. Gửi trạng thái ô tắm lên Hub, nhận lệnh đặt lượng nước (shower_target) và reset lượt (shower_reset). Vẫn chạy độc lập khi mất WiFi. Chân: radar GPIO4, lưu lượng GPIO5, I2S 40/41/42.",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "04_shower_control.esp32s3-n16r8.bin",
+          "size": 1243552,
+          "sha256": "a33aa1325fc67f22681a5a84705e2bf1de6c54aed332aa4d6870b69688851b94"
+        },
+        "esp32s3": {
+          "file": "04_shower_control.esp32s3.bin",
+          "size": 1240336,
+          "sha256": "b044c2345713170f10aa5e9d17127d84fc0c3818354f4c8fe50914f4091ec577"
+        }
+      },
+      "source": "firmware/demos/04_shower_control/"
     }
   ]
 }

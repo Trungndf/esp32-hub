@@ -70,9 +70,17 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 | `01_blink_rgb` | Chạy độc lập: LED RGB cầu vồng (hoặc LED thường nhấp nháy), in thông tin chip/PSRAM/MAC ra Serial |
 | `02_hub_basic` | Telemetry (nhiệt độ chip, RSSI, heap, PSRAM, uptime) + lệnh relay, rgb, interval, reboot |
 | `03_hub_wifi_scan` | Quét WiFi nền, gửi số mạng/mạng mạnh nhất; ví dụ dữ liệu và lệnh riêng (`scan`) |
+| `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
-File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (15 file: 3 demo x 5 loại board).
+File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (17 file: 3 demo x 5 loại board + demo tắm x 2 loại ESP32-S3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
+
+### Demo hệ thống tắm có kiểm soát (`04_shower_control`)
+- Nước chỉ được tính khi radar thấy có người trong ô. Nước chảy khi không có người vượt 0,5 L → loa báo "Tắm không đạt, vui lòng tắm lại", lượng đã tính về 0, nhắc lại mỗi 15 s nếu vẫn xả. Đủ lượng cài đặt (mặc định 20 L) → loa báo "Tắm đạt". Không nước, không người 60 s → kết thúc lượt.
+- Đấu nối (sửa trong `shower_config.h`): radar RD-03 chân OT1 → GPIO4, YF-S201 dây vàng → GPIO5 (YF-S201 cấp 5 V), MAX98357A BCLK/LRC/DIN → GPIO40/41/42. Demo không dùng chân relay. Tối đa 7 ô (`STALL_COUNT`).
+- Tab Giám sát hiện trạng thái ô, có người, lít đã tính / cần đạt, lưu lượng, số lần đạt/không đạt (gửi ngay khi trạng thái đổi). Ô "Lượng nước cần đạt" và nút "Reset lượt tắm" ở khung Điều khiển. Lượng cài đặt được lưu trong flash.
+- Mất WiFi hoặc chưa cấu hình Hub thì hệ thống vẫn chạy độc lập. Có lệnh Serial 115200: `status`, `target 25`, `nopres 0.5`, `k 7.5`, `reset`, `play fail`.
+- Câu thông báo là WAV nhúng trong firmware (giọng máy tạm). Thay giọng thật: thu `start.wav`, `pass.wav`, `fail.wav` (PCM 16-bit mono, 16 kHz), chạy `python3 firmware/tools/wav2h.py start.wav pass.wav fail.wav` rồi `python3 firmware/build.py --demos 04_shower_control`.
 
 ### Tự sửa / thêm demo hoặc thêm loại board
 1. Cài `arduino-cli`, core `esp32:esp32`, thư viện `WebSockets` (Links2004) và `ArduinoJson` v7, `pip install esptool`.
@@ -91,13 +99,13 @@ ESP32 → server:
 Server → ESP32:
 - `{"type":"command","id":12,"command":"relay","payload":{"on":true}}`
 
-Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
+Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
 
 ## API REST
 Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn dùng `DEVICE_TOKEN`.
 - `GET  /api/devices`, `GET /api/telemetry?device=...&limit=100`, `GET /api/commands?device=...`
 - `POST /api/command` `{"device_id":"esp32s3-01","command":"relay","payload":{"on":true}}` (admin/operator)
-- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`
+- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô)
 - Quản trị (admin): `/api/admin/users`, `/api/admin/devices/:id`, `/api/admin/audit`
 
 Lệnh gửi khi ESP32 offline sẽ được lưu ở trạng thái `pending` và gửi lại khi thiết bị kết nối.

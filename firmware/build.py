@@ -39,6 +39,7 @@ TARGETS = [
          fqbn="esp32:esp32:esp32c3:CDCOnBoot=cdc,FlashMode=dio"),
 ]
 LAYOUT_CONFIG = {"16mb": 0x610000, "4mb": 0x310000}   # địa chỉ phân vùng hubcfg, khớp layouts/*.csv
+LAYOUT_APP_SIZE = {"16mb": 0x300000, "4mb": 0x180000}  # kích thước app0, khớp layouts/*.csv
 CONFIG_SIZE = 0x1000
 
 
@@ -115,13 +116,19 @@ def main():
     try:
         for d in demo_dirs:
             name = os.path.basename(d)
+            meta = json.load(open(os.path.join(d, "demo.json"), encoding="utf-8"))
+            allowed = meta.get("targets")   # demo.json có thể giới hạn loại board (vd chỉ ESP32-S3)
             for t in targets:
+                if allowed and t["id"] not in allowed:
+                    print(f"--- bỏ qua {name} / {t['id']} (demo.json chỉ hỗ trợ {', '.join(allowed)})")
+                    continue
                 print(f"==> {name} / {t['id']}")
                 sk = os.path.join(tmp, t["id"], name)          # tên thư mục sketch phải trùng tên .ino
                 shutil.copytree(d, sk)
                 shutil.copy(os.path.join(HERE, "layouts", t["layout"] + ".csv"), os.path.join(sk, "partitions.csv"))
                 outdir = os.path.join(tmp, "out", t["id"], name)
                 run([cli, "compile", "--fqbn", t["fqbn"], "--libraries", os.path.join(HERE, "libraries"),
+                     "--build-property", f"upload.maximum_size={LAYOUT_APP_SIZE[t['layout']]}",
                      *extra, "--output-dir", outdir, sk])
                 merged = os.path.join(OUT, f"{name}.{t['id']}.bin")
                 run([*esptool, "--chip", t["esptool_chip"], "merge_bin", "-o", merged,
