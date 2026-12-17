@@ -28,7 +28,7 @@
 #include <ShowerLink.h>
 #include "node_config.h"
 
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
 using namespace sl;
 
 // ------------------------------------------------------------------ cấu hình ----
@@ -458,6 +458,9 @@ static void sendStatus() {
     s.water_dl = (uint16_t)(sp.sprayedS * 10);   // trạm: số 1/10 giây đang phun
     strlcpy(s.uid, sp.uid.c_str(), sizeof(s.uid));
   }
+  s.setupFlags = (su.radarHigh ? SF_RADAR_HIGH : 0) | (su.levelLowWhenLow ? SF_LEVEL_GND_LOW : 0);
+  s.group = su.group;
+  s.ppl_x10 = (uint16_t)(su.pulsesPerL * 10 + 0.5f);
   sendToGw(M_STATUS, &s, sizeof(s));
 }
 
@@ -519,6 +522,23 @@ static void handleRx(const Rx &r, uint32_t now) {
                   cfg.soapMin_ds / 10.0f);
     if (isStall() && !st.uid.length()) setValve(!hasReader);
     statusDirty = true;
+    return;
+  }
+  if (h->type == M_SETUP) {   // cài đặt phần cứng từ Hub
+    const SetupMsg *m = payload<SetupMsg>(h);
+    static uint8_t lastSetupId = 0;
+    if (!m || m->id == lastSetupId) return;
+    lastSetupId = m->id;
+    bool restart = false;
+    if (m->radarHigh <= 1) { su.radarHigh = m->radarHigh; prefs.putBool("radarHigh", su.radarHigh); }
+    if (m->levelGndLow <= 1) { su.levelLowWhenLow = m->levelGndLow; prefs.putBool("lvlLow", su.levelLowWhenLow); }
+    if (m->ppl_x10 >= 500 && m->ppl_x10 <= 50000) { su.pulsesPerL = m->ppl_x10 / 10.0f; prefs.putFloat("ppl", su.pulsesPerL); }
+    if ((m->group == 1 || m->group == 2) && m->group != su.group) { prefs.putUChar("group", m->group); restart = true; }
+    if (m->newNode >= 1 && m->newNode <= MAX_NODES && m->newNode != su.id) { prefs.putUChar("id", m->newNode); restart = true; }
+    Serial.printf("[setup] tu Hub: radar %s, phao %s, %.1f xung/L%s\n", su.radarHigh ? "cao" : "thap",
+                  su.levelLowWhenLow ? "GND=het" : "GND=du", su.pulsesPerL, restart ? ", doi so/nhom => khoi dong lai" : "");
+    statusDirty = true;
+    if (restart) { delay(300); ESP.restart(); }
     return;
   }
   if (h->type == M_CMD) {

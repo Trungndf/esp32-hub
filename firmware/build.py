@@ -9,7 +9,7 @@ Yêu cầu: arduino-cli + core esp32:esp32 (2.0.x hoặc 3.x) + thư viện WebS
 Cách dùng:
     python3 build.py                      # dựng tất cả demo cho tất cả chip
     python3 build.py --targets esp32c3    # chỉ dựng cho một số chip
-    python3 build.py --demos 02_hub_basic # chỉ dựng một số demo
+    python3 build.py --demos 06_shower_node_c3 # chỉ dựng một số demo
 
 Biến môi trường tùy chọn: ARDUINO_CLI, ESPTOOL, BOOT_APP0, ACLI_EXTRA (tham số thêm cho arduino-cli compile).
 """

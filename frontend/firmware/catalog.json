@@ -64,111 +64,6 @@
   ],
   "firmwares": [
     {
-      "id": "blink-rgb",
-      "name": "Blink RGB (kiểm tra board)",
-      "version": "1.0.0",
-      "needsWifi": false,
-      "description": "Chạy độc lập, không cần WiFi: LED RGB đổi màu cầu vồng, in thông tin chip, flash và PSRAM ra Serial. Dùng để kiểm tra board và quá trình nạp.",
-      "builds": {
-        "esp32s3-n16r8": {
-          "file": "01_blink_rgb.esp32s3-n16r8.bin",
-          "size": 727040,
-          "sha256": "daab500c4ae2a3b9b8aa45e5b97c92f4076821803759d2292bc5a2a1b7f5d43c"
-        },
-        "esp32s3": {
-          "file": "01_blink_rgb.esp32s3.bin",
-          "size": 723824,
-          "sha256": "eea22235e00deaf72ff6cd41bee34325dada17688fbef7f135b48c17856495f2"
-        },
-        "esp32": {
-          "file": "01_blink_rgb.esp32.bin",
-          "size": 791520,
-          "sha256": "d56b299085e70b2bc4b0a8898d1b12bb156a93699db58dc4943c7a90816c285d"
-        },
-        "esp32s2": {
-          "file": "01_blink_rgb.esp32s2.bin",
-          "size": 734752,
-          "sha256": "cd4bb9e5ddf97c2122e8ccaad209ea6c640d96e9ace4c4fea625274294221138"
-        },
-        "esp32c3": {
-          "file": "01_blink_rgb.esp32c3.bin",
-          "size": 767728,
-          "sha256": "c645064a10ab27003264b75a436b63cde23d4e849989e23873a89d58b84afe94"
-        }
-      },
-      "source": "firmware/demos/01_blink_rgb/"
-    },
-    {
-      "id": "hub-basic",
-      "name": "Hub Basic (telemetry + điều khiển)",
-      "version": "1.0.0",
-      "needsWifi": true,
-      "description": "Gửi nhiệt độ chip, RSSI, heap, PSRAM, uptime lên Hub mỗi 5 giây. Nhận lệnh từ web: bật/tắt relay, đổi màu LED RGB, đổi chu kỳ gửi, khởi động lại.",
-      "builds": {
-        "esp32s3-n16r8": {
-          "file": "02_hub_basic.esp32s3-n16r8.bin",
-          "size": 895952,
-          "sha256": "3445aa45f8dba838453972101e883954769b367c917e34cf382e6481ae80914a"
-        },
-        "esp32s3": {
-          "file": "02_hub_basic.esp32s3.bin",
-          "size": 892736,
-          "sha256": "01522979410443fe80169f8f6d62c1f758745274933e8a58ba79aee090915f81"
-        },
-        "esp32": {
-          "file": "02_hub_basic.esp32.bin",
-          "size": 962944,
-          "sha256": "3211a747ffd4924bce12a8e130f0827edd2a4e5490be8e9c0603cdc0a6f879fa"
-        },
-        "esp32s2": {
-          "file": "02_hub_basic.esp32s2.bin",
-          "size": 905792,
-          "sha256": "04c55c0dc2858d9645cac7538dc16434f32e64d684aa8d0a983fbca764c7cabb"
-        },
-        "esp32c3": {
-          "file": "02_hub_basic.esp32c3.bin",
-          "size": 944656,
-          "sha256": "aef0afa29fccdafd8b74168b6bc82de1b057fb9a50b62ae8ed88afd07b2098e7"
-        }
-      },
-      "source": "firmware/demos/02_hub_basic/"
-    },
-    {
-      "id": "hub-wifi-scan",
-      "name": "Hub WiFi Scanner",
-      "version": "1.0.0",
-      "needsWifi": true,
-      "description": "Quét WiFi xung quanh (tự động 30 giây một lần hoặc khi bấm lệnh scan) và gửi số mạng, mạng mạnh nhất lên Hub. Ví dụ về dữ liệu riêng và lệnh riêng.",
-      "builds": {
-        "esp32s3-n16r8": {
-          "file": "03_hub_wifi_scan.esp32s3-n16r8.bin",
-          "size": 897040,
-          "sha256": "ac922ccaa9c3d09b5d092d4d1e3203fa7d1b68e0840815764945e4ebead66bf7"
-        },
-        "esp32s3": {
-          "file": "03_hub_wifi_scan.esp32s3.bin",
-          "size": 893824,
-          "sha256": "bdbaac4773a10e4fd589f08a538f8feddae8fe36fce95b0419c1321eaee3908e"
-        },
-        "esp32": {
-          "file": "03_hub_wifi_scan.esp32.bin",
-          "size": 964032,
-          "sha256": "9176aa067f54d3b579fd99b572118d92f211a0e6ceed5ddad8ff47b5ab712eb8"
-        },
-        "esp32s2": {
-          "file": "03_hub_wifi_scan.esp32s2.bin",
-          "size": 906704,
-          "sha256": "b9ef7331161401b06a4b55d6a27dcdf49129b9ce790cd42d0d8a7467b61f68a7"
-        },
-        "esp32c3": {
-          "file": "03_hub_wifi_scan.esp32c3.bin",
-          "size": 946352,
-          "sha256": "8b48e2f1925cd5189a3f7454d6256de4335b07911494f896ab7114271fefff8c"
-        }
-      },
-      "source": "firmware/demos/03_hub_wifi_scan/"
-    },
-    {
       "id": "shower-control",
       "name": "Hệ thống tắm có kiểm soát",
       "version": "1.0.0",
@@ -213,7 +108,7 @@
     {
       "id": "shower-node-c3",
       "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "needsWifi": false,
       "targets": [
         "esp32c3"
@@ -222,8 +117,8 @@
       "builds": {
         "esp32c3": {
           "file": "06_shower_node_c3.esp32c3.bin",
-          "size": 799520,
-          "sha256": "d48ca808c7ab664f716ff5b42b16cc392ac42f76cbfbec8d4bdf8325fb54445e"
+          "size": 800128,
+          "sha256": "128363a222d2a0cf9c2dd1e3ae08039c2dc3fb5933fcbb36c34cd0819f7362c8"
         }
       },
       "source": "firmware/demos/06_shower_node_c3/"
@@ -231,7 +126,7 @@
     {
       "id": "shower-gateway",
       "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "needsWifi": true,
       "targets": [
         "esp32s3-n16r8"
@@ -240,8 +135,8 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "07_shower_gateway_s3.esp32s3-n16r8.bin",
-          "size": 1668368,
-          "sha256": "1c2606a994d143d71a8c7ab26d882a37f0f79c2fcbaf0b557fb1d04cb11a34fd"
+          "size": 1670512,
+          "sha256": "09c7c9a9f7c46ef429bb2c50488cf3c25fed6be3813e91c5732bcc8fefe5c147"
         }
       },
       "source": "firmware/demos/07_shower_gateway_s3/"

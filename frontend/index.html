@@ -118,9 +118,6 @@
     <div class="card" id="ctrlCard">
       <h2>Điều khiển (Server → ESP32)</h2>
       <div class="row" style="margin-bottom:10px">
-        <button data-cmd="relay" data-on="1">Relay BẬT</button>
-        <button class="sec" data-cmd="relay" data-on="0">Relay TẮT</button>
-        <button class="sec" data-cmd="scan">Quét WiFi</button>
         <button class="sec" data-cmd="reboot">Khởi động lại</button>
       </div>
       <div class="row" style="margin-bottom:10px">
@@ -170,6 +167,19 @@
           <button class="sec" id="btnDoorMode">Đặt chế độ</button>
           <label style="margin-left:12px">Trạm xà phòng:</label>
           <button class="sec" id="btnPrime">Mồi bơm 5 giây</button>
+        </div>
+        <div id="nodeSetup" style="margin-top:10px" hidden>
+          <div class="row" style="flex-wrap:wrap">
+            <label>Cài node C3:</label>
+            <select id="nsNode" style="width:auto"></select>
+            <label>Đổi thành số <input type="number" id="nsNew" min="1" max="30" step="1" style="width:70px"></label>
+            <label data-ns="o">Nhóm (cửa) <select id="nsGroup" style="width:auto"><option value="1">1</option><option value="2">2</option></select></label>
+            <label>Radar báo có người khi <select id="nsRadar" style="width:auto"><option value="1">mức CAO</option><option value="0">mức THẤP</option></select></label>
+            <label data-ns="o">Xung/lít cảm biến nước <input type="number" id="nsPpl" min="50" max="5000" step="0.1" style="width:90px"></label>
+            <label data-ns="xp">Phao hết dung dịch khi <select id="nsLevel" style="width:auto"><option value="1">nối GND (mức thấp)</option><option value="0">hở mạch (mức cao)</option></select></label>
+            <button class="sec" id="btnNodeSetup">Gửi xuống node</button>
+          </div>
+          <small class="muted">Node đang online mới nhận được. Đổi số hoặc nhóm thì node tự khởi động lại. Khóa phòng và số phòng chỉ cài qua Serial.</small>
         </div>
       </div>
       <div class="row">
@@ -450,9 +460,10 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   // bộ trung tâm S3 (demo 07): ô tắm o<N>_, trạm xà phòng xp<N>_, cửa d<N>_
   room:['Phòng',''], queued_events:['Sự kiện chờ gửi Hub',''], soap_waived:['Đang miễn kiểm tra xà phòng',''], water_l:['Nước đã tính','L'],
   online:['Kết nối',''], soap:['Đã phun xà phòng',''], group:['Nhóm (cửa)',''], level_low:['Bình xà phòng sắp hết',''], sprays:['Số lượt phun',''],
-  mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''] };
+  mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''],
+  radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''] };
 const PREFIX_VI = { o: 'Ô', xp: 'Trạm XP', d: 'Cửa' };
-const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader'];
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low'];
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối', cho_nguoi:'Chờ người đứng vào', dang_phun:'Đang phun' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
@@ -462,6 +473,7 @@ function renderStats(d) {
     : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—')
     : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
   fillShowerCfg(d.cfg);
+  fillNodeSetup(d);
   const keys = Object.keys(d).filter(k => k !== 'cfg');
   const order = Object.keys(LABELS);
   const known = keys.filter(k => !/^(o|xp|d)\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
@@ -540,6 +552,50 @@ const doorArg = () => $('doorNo').hidden ? {} : { door: parseInt($('doorNo').val
 $('btnDoorOpen').onclick = () => cmd('door_open', doorArg());
 $('btnDoorMode').onclick = () => cmd('door_mode', { ...doorArg(), mode: $('doorMode').value });
 $('btnPrime').onclick = () => cmd('soap_prime', { station: 0, s: 5 });
+// Cài phần cứng từng node C3 (qua bộ trung tâm S3): danh sách node lấy từ dữ liệu o<N>_/xp<N>_ đang gửi lên
+let nodeTele = {};
+function fillNodeSetup(d) {
+  nodeTele = d;
+  const gw = !!(d.cfg && d.cfg.doors !== undefined);
+  const nodes = gw ? Object.keys(d).map(k => /^(o|xp)(\d+)_state$/.exec(k)).filter(Boolean)
+    .map(m => m[1] + m[2]).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })) : [];
+  $('nodeSetup').hidden = !nodes.length;
+  const sel = $('nsNode'), had = sel.value;
+  const cur = [...sel.options].map(o => o.value).join();
+  if (cur !== nodes.join()) {
+    sel.innerHTML = '';
+    nodes.forEach(n => sel.add(new Option((n.startsWith('xp') ? 'Trạm xà phòng ' : 'Ô ') + n.replace(/\D+/, ''), n)));
+    if (nodes.includes(had)) sel.value = had; else nsPrefill();
+  }
+}
+function nsPrefill() {
+  const n = $('nsNode').value; if (!n) return;
+  const xp = n.startsWith('xp'), d = nodeTele;
+  document.querySelectorAll('[data-ns]').forEach(l => l.hidden = l.dataset.ns !== (xp ? 'xp' : 'o'));
+  $('nsNew').value = n.replace(/\D+/, '');
+  if (d[n + '_group'] !== undefined) $('nsGroup').value = String(d[n + '_group']);
+  if (d[n + '_radar_high'] !== undefined) $('nsRadar').value = d[n + '_radar_high'] ? '1' : '0';
+  if (d[n + '_ppl'] !== undefined) $('nsPpl').value = d[n + '_ppl'];
+  if (d[n + '_level_gnd_low'] !== undefined) $('nsLevel').value = d[n + '_level_gnd_low'] ? '1' : '0';
+}
+$('nsNode').onchange = nsPrefill;
+$('btnNodeSetup').onclick = () => {
+  const n = $('nsNode').value; if (!n) return;
+  const xp = n.startsWith('xp'), num = parseInt(n.replace(/\D+/, ''));
+  const nw = parseInt($('nsNew').value);
+  if (!(nw >= 1 && nw <= 30)) return alert('Số node 1–30');
+  const p = { node: num, radar_high: $('nsRadar').value === '1' };
+  if (nw !== num) p.new_node = nw;
+  if (xp) p.level_gnd_low = $('nsLevel').value === '1';
+  else {
+    p.group = parseInt($('nsGroup').value);
+    const ppl = parseFloat($('nsPpl').value);
+    if (!(ppl >= 50 && ppl <= 5000)) return alert('Xung/lít 50–5000 (YF-S201 ≈ 450)');
+    p.pulses_per_l = ppl;
+  }
+  if ((p.new_node || (!xp && p.group !== nodeTele[n + '_group'])) && !confirm('Node sẽ khởi động lại. Tiếp tục?')) return;
+  cmd('node_setup', p);
+};
 for (let i = 1; i <= 30; i++) $('showerStall').add(new Option(String(i), i));
 $('btnShowerReset').onclick = () => cmd('shower_reset', { stall: parseInt($('showerStall').value) });
 

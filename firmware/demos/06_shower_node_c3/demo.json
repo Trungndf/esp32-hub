@@ -1,7 +1,7 @@
 {
  "id": "shower-node-c3",
  "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
- "version": "1.0.0",
+ "version": "1.1.0",
  "needsWifi": false,
  "targets": [
   "esp32c3"

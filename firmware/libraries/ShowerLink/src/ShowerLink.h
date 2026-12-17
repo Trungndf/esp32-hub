@@ -24,12 +24,12 @@
 
 namespace sl {
 
-constexpr uint8_t MAGIC = 0xB7, VER = 1;
+constexpr uint8_t MAGIC = 0xB7, VER = 2;
 constexpr size_t TAG_LEN = 12;
 constexpr size_t MAX_PKT = 250;          // giới hạn của ESP-NOW
 constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + trạm xà phòng)
 
-enum Type : uint8_t { M_HELLO = 1, M_WELCOME = 2, M_STATUS = 3, M_EVT = 4, M_ACK = 5, M_CFG = 6, M_CMD = 7, M_NACK = 8 };
+enum Type : uint8_t { M_HELLO = 1, M_WELCOME = 2, M_STATUS = 3, M_EVT = 4, M_ACK = 5, M_CFG = 6, M_CMD = 7, M_NACK = 8, M_SETUP = 9 };
 enum Role : uint8_t { ROLE_STALL = 1, ROLE_SOAP = 2, ROLE_GW = 9 };
 
 // Loại sự kiện node -> S3
@@ -70,7 +70,10 @@ struct __attribute__((packed)) Status {
   uint16_t flow_clpm;               // lưu lượng (1/100 lít/phút)
   uint16_t nopres_ds;               // thời gian xả nước khi không có người (1/10 giây)
   char uid[21];                     // thẻ đang gắn với ô / thẻ vừa quẹt ở trạm
+  uint8_t setupFlags, group;        // cài đặt phần cứng của node (SF_*), nhóm cửa 1/2
+  uint16_t ppl_x10;                 // số xung/lít x10 của cảm biến lưu lượng
 };
+enum : uint8_t { SF_RADAR_HIGH = 1, SF_LEVEL_GND_LOW = 2 };
 struct __attribute__((packed)) Evt {
   uint16_t eid;
   uint8_t kind, arg, result, soap;
@@ -85,6 +88,8 @@ struct __attribute__((packed)) Cfg {
   uint16_t spray_ds, soapMin_ds, soapArm_s;                                  // trạm xà phòng
 };
 struct __attribute__((packed)) CmdMsg { uint8_t id, cmd; uint16_t arg; };
+// Cài đặt phần cứng từng node từ Hub (qua S3). 0xFF / 0 = giữ nguyên.
+struct __attribute__((packed)) SetupMsg { uint8_t id, newNode, group, radarHigh, levelGndLow; uint16_t ppl_x10; };
 // S3 không nhận ra phiên của node (vd S3 vừa khởi động lại): nhắc lại nonce + seq của gói node vừa gửi để node tin
 struct __attribute__((packed)) Nack { uint32_t nonce, echoSeq; };
 

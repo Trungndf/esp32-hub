@@ -125,11 +125,9 @@ async function createCommand(deviceId, command, payload, username) {
 // Danh sách lệnh cho phép + kiểm tra tham số
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const COMMANDS = {
-  relay:    (p) => typeof p.on === 'boolean' ? { on: p.on } : null,
   rgb:      (p) => int(p.r, 0, 255) && int(p.g, 0, 255) && int(p.b, 0, 255) ? { r: p.r, g: p.g, b: p.b } : null,
   interval: (p) => int(p.ms, 500, 600000) ? { ms: p.ms } : null,
   reboot:   () => ({}),
-  scan:     () => ({}),   // demo hub-wifi-scan
   // demo shower-control
   shower_target: (p) => typeof p.liters === 'number' && p.liters >= 1 && p.liters <= 500 ? { liters: Math.round(p.liters * 10) / 10 } : null,
   shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 30) ? { stall: p.stall } : null,
@@ -139,6 +137,22 @@ const COMMANDS = {
   door_open:     (p) => int(p.door ?? 1, 1, 2) ? { door: p.door ?? 1 } : null,
   door_mode:     (p) => int(p.door ?? 1, 1, 2) && ['auto', 'open', 'locked'].includes(p.mode) ? { door: p.door ?? 1, mode: p.mode } : null,
   soap_prime:    (p) => int(p.station ?? 0, 0, 30) && int(p.s ?? 5, 1, 30) ? { station: p.station ?? 0, s: p.s ?? 5 } : null,
+  node_setup:    (p) => {   // cài phần cứng từng node C3 qua S3 (số ô mới, nhóm, mức radar, xung/lít, phao)
+    if (!int(p.node, 1, 30)) return null;
+    const out = { node: p.node };
+    if (p.new_node !== undefined) { if (!int(p.new_node, 1, 30)) return null; if (p.new_node !== p.node) out.new_node = p.new_node; }
+    if (p.group !== undefined) { if (!int(p.group, 1, 2)) return null; out.group = p.group; }
+    for (const k of ['radar_high', 'level_gnd_low']) {
+      if (p[k] === undefined) continue;
+      if (typeof p[k] !== 'boolean') return null;
+      out[k] = p[k];
+    }
+    if (p.pulses_per_l !== undefined) {
+      if (typeof p.pulses_per_l !== 'number' || !(p.pulses_per_l >= 50 && p.pulses_per_l <= 5000)) return null;
+      out.pulses_per_l = Math.round(p.pulses_per_l * 10) / 10;
+    }
+    return Object.keys(out).length > 1 ? out : null;
+  },
   shower_config: (p) => {   // mốc thời gian ô tắm (giây); gửi mục nào thì đổi mục đó
     const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
       // bộ trung tâm S3 + node C3

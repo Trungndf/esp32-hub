@@ -32,7 +32,7 @@
 #include "oled.h"
 
 #define FW_NAME "shower-gateway"
-#define FW_VERSION "1.0.0"
+#define FW_VERSION "1.1.0"
 using namespace sl;
 
 HubClient hub;
@@ -213,7 +213,7 @@ struct Node {
 };
 Node nodes[MAX_NODES + 1];
 uint32_t gwSeq = 0;
-uint8_t cmdId = 0;
+uint8_t cmdId = 0, setupId = 0;
 uint8_t pkt[MAX_PKT];
 
 static size_t buildFor(const Node &n, uint8_t type, const void *pl, uint16_t len, uint32_t nonceOverride = 0) {
@@ -464,6 +464,37 @@ static void sendCmd(uint8_t role, uint8_t id, uint8_t cmd, uint16_t arg) {
       for (int k = 0; k < 2; k++) sendTo(n, M_CMD, &c, sizeof(c));
 }
 
+// Cài đặt phần cứng của một node từ Hub: lệnh node_setup {node, new_node, group, radar_high, level_gnd_low, pulses_per_l}
+static bool nodeSetup(JsonObject p, String &msg) {
+  uint32_t now = millis();
+  int id = p["node"] | 0;
+  if (id < 1 || id > MAX_NODES || !nodes[id].online(now)) { msg = "node " + String(id) + " khong ket noi"; return false; }
+  Node &n = nodes[id];
+  if (!++setupId) ++setupId;
+  SetupMsg m = {setupId, 0xFF, 0xFF, 0xFF, 0xFF, 0};
+  int nn = p["new_node"] | 0;
+  if (nn && nn != id) {
+    if (nn < 1 || nn > MAX_NODES) { msg = "so moi 1-30"; return false; }
+    if (nodes[nn].online(now)) { msg = "so " + String(nn) + " dang duoc node khac dung"; return false; }
+    m.newNode = nn;
+  }
+  if (!p["group"].isNull()) { int g = p["group"]; if (g != 1 && g != 2) { msg = "nhom 1|2"; return false; } m.group = g; }
+  if (!p["radar_high"].isNull()) m.radarHigh = p["radar_high"].as<bool>();
+  if (!p["level_gnd_low"].isNull()) m.levelGndLow = p["level_gnd_low"].as<bool>();
+  if (!p["pulses_per_l"].isNull()) {
+    float v = p["pulses_per_l"] | 0.0f;
+    if (v < 50 || v > 5000) { msg = "xung/lit 50-5000"; return false; }
+    m.ppl_x10 = (uint16_t)(v * 10 + 0.5f);
+  }
+  for (int k = 0; k < 3; k++) sendTo(n, M_SETUP, &m, sizeof(m));
+  if (m.newNode != 0xFF || (m.group != 0xFF && m.group != n.group)) {   // node sẽ khởi động lại và chào bằng số mới
+    Serial.printf("[node] so %u -> so %u, nhom %u (khoi dong lai)\n", id, m.newNode != 0xFF ? m.newNode : id, m.group != 0xFF ? m.group : n.group);
+    if (m.newNode != 0xFF) n = Node();
+  }
+  pushNow = true;
+  return true;
+}
+
 static void nodesLoop(uint32_t now) {
   Rx r;
   while (recv(r)) handleRx(r, now);
@@ -691,13 +722,17 @@ static void addTelemetry(JsonObject t) {
       t[px + "passes"] = n.st.count;
       t[px + "card"] = n.st.uid;
       t[px + "soap"] = (n.st.flags & F_SOAP_OK) != 0;
-      if (su.doors > 1) t[px + "group"] = n.group;
+      t[px + "group"] = n.group;
+      t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
+      t[px + "ppl"] = n.st.ppl_x10 / 10.0f;
     } else {
       String px = "xp" + String(n.id) + "_";
       t[px + "online"] = on;
       t[px + "state"] = on && n.hasStatus && n.st.state < 3 ? SP[n.st.state] : "mat_ket_noi";
       t[px + "level_low"] = (n.st.flags & F_LEVEL_LOW) != 0;
       t[px + "sprays"] = n.st.count;
+      t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
+      t[px + "level_gnd_low"] = (n.st.setupFlags & SF_LEVEL_GND_LOW) != 0;
     }
   }
   for (uint8_t i = 0; i < su.doors; i++) {
@@ -739,6 +774,7 @@ static bool onCommand(const String &cmd, JsonObject p, String &msg) {
     return applyConfig(d.as<JsonObject>(), msg);
   }
   if (cmd == "shower_reset") { sendCmd(ROLE_STALL, p["stall"] | 0, CMD_RESET, 0); return true; }
+  if (cmd == "node_setup") return nodeSetup(p, msg);
   if (cmd == "soap_prime") { sendCmd(ROLE_SOAP, p["station"] | 0, CMD_PRIME, p["s"] | 5); return true; }
   int dn = p["door"] | 1;
   if (dn < 1 || dn > su.doors) { if (cmd.startsWith("door") || cmd == "shower_door") { msg = "khong co cua " + String(dn); return false; } }
@@ -857,6 +893,7 @@ void setup() {
 #endif
   delay(200);
   Serial.println("\n=== He thong tam - bo trung tam S3 (ESP32 Hub) ===");
+  cmdId = esp_random(); setupId = esp_random();   // sau khi khởi động lại, mã lệnh không trùng mã node vừa nhận
   snprintf(bootId, sizeof(bootId), "%08lx", (unsigned long)esp_random());
   prefs.begin("showergw", false);
   su.room = prefs.getUChar("room", 1);
