@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hub Tắm</title>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2563eb">
+<meta name="theme-color" content="#7c3aed">
 <link rel="icon" href="/icons/icon-192.png">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,71 +13,125 @@
 <meta name="apple-mobile-web-app-title" content="Hub Tắm">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
-  :root { --bg:#f5f6f8; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e3e7ee; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; --warn:#d97706;
-          --ok-bg:#e8f7ee; --err-bg:#fdecec; --run-bg:#e8effd; }
+  :root { --bg:#f6f4ff; --card:#ffffff; --text:#1e1b3a; --muted:#7a7699; --line:#ebe8f7;
+          --g1:#7c3aed; --g2:#ec4899; --g3:#06b6d4; --accent:#7c3aed; --grad:linear-gradient(135deg,var(--g1),var(--g2));
+          --ok:#10b981; --err:#f43f5e; --warn:#f59e0b; --info:#3b82f6;
+          --ok-bg:#dcfce7; --err-bg:#ffe4e6; --run-bg:#e0e7ff; --warn-bg:#fef3c7; --mut-bg:#f1f0f8;
+          --sh:0 6px 24px rgba(124,58,237,.08), 0 1px 3px rgba(30,27,58,.06); --r:22px }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#12161d; --card:#1b212b; --text:#e7ebf2; --muted:#93a0b3; --line:#2a3340; --accent:#60a5fa; --ok:#4ade80; --err:#f87171; --warn:#fbbf24;
-            --ok-bg:#163223; --err-bg:#3a1c1c; --run-bg:#1a2a45; }
+    :root { --bg:#0d0b1e; --card:#17142e; --text:#f1efff; --muted:#a29dc4; --line:#2a2550; --accent:#a78bfa;
+            --ok-bg:#0f3a2c; --err-bg:#43121f; --run-bg:#1e2350; --warn-bg:#3d2c0b; --mut-bg:#211d40; --sh:0 6px 24px rgba(0,0,0,.35) }
   }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
   [hidden] { display:none !important }
-  html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,sans-serif }
-  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
-           padding:calc(env(safe-area-inset-top) + 10px) 14px 10px; display:flex; gap:10px; align-items:center }
-  header h1 { font-size:18px; margin:0; flex:1 }
-  main { padding:12px 12px calc(env(safe-area-inset-bottom) + 76px); max-width:720px; margin:0 auto }
-  nav { position:fixed; bottom:0; left:0; right:0; z-index:5; background:var(--card); border-top:1px solid var(--line);
-        display:flex; padding-bottom:env(safe-area-inset-bottom) }
-  nav button { flex:1; background:none; border:0; color:var(--muted); padding:8px 0 6px; font:inherit; font-size:12px; position:relative }
-  nav button b { display:block; font-size:20px; line-height:1.2; font-weight:normal }
-  nav button.on { color:var(--accent) }
-  .badge { position:absolute; top:4px; left:calc(50% + 6px); background:var(--err); color:#fff; border-radius:9px; font-size:11px; padding:0 5px; min-width:18px }
-  select, input, button.btn { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text) }
-  button.btn { background:var(--accent); color:#fff; border:0; cursor:pointer }
-  button.btn.sec { background:transparent; color:var(--text); border:1px solid var(--line) }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px }
-  .card h2 { font-size:16px; margin:0 0 6px }
-  .card h3 { font-size:14px; margin:10px 0 6px; color:var(--muted); font-weight:600 }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif }
+  /* ---- thanh trên dạng gradient ---- */
+  header { position:sticky; top:0; z-index:5; background:var(--grad); color:#fff; border-radius:0 0 28px 28px;
+           padding:calc(env(safe-area-inset-top) + 14px) 18px 16px; box-shadow:0 10px 30px rgba(124,58,237,.25) }
+  header .hrow { display:flex; align-items:center; gap:10px; max-width:720px; margin:0 auto }
+  header small { opacity:.85; font-size:13px; display:block }
+  header h1 { font-size:24px; margin:0; font-weight:800; letter-spacing:-.02em }
+  .live { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:12px; background:rgba(255,255,255,.18); padding:5px 10px; border-radius:20px; backdrop-filter:blur(6px) }
+  header .site { max-width:720px; margin:12px auto 0; display:flex }
+  header select { flex:1; appearance:none; -webkit-appearance:none; border:0; border-radius:14px; padding:10px 38px 10px 14px; font:inherit; font-weight:600; color:#fff;
+    background:rgba(255,255,255,.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center }
+  header select option { color:#1e1b3a }
+  main { padding:16px 14px calc(env(safe-area-inset-bottom) + 100px); max-width:720px; margin:0 auto }
+  /* ---- thanh điều hướng nổi ---- */
+  nav { position:fixed; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:5; max-width:520px; margin:0 auto;
+        background:color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+        border:1px solid var(--line); border-radius:26px; display:flex; padding:6px; box-shadow:0 12px 32px rgba(30,27,58,.16) }
+  nav button { flex:1; background:none; border:0; color:var(--muted); padding:7px 0 5px; font:inherit; font-size:11px; font-weight:600; position:relative; border-radius:20px; transition:all .2s }
+  nav button svg { display:block; margin:0 auto 2px; width:22px; height:22px }
+  nav button.on { color:#fff; background:var(--grad); box-shadow:0 6px 16px rgba(236,72,153,.35) }
+  .badge { position:absolute; top:2px; left:calc(50% + 6px); background:var(--err); color:#fff; border-radius:10px; font-size:10px; padding:1px 6px; min-width:18px; border:2px solid var(--card) }
+  select, input, button.btn { font:inherit; padding:10px 14px; border-radius:14px; border:1.5px solid var(--line); background:var(--card); color:var(--text) }
+  input:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent) }
+  button.btn { background:var(--grad); color:#fff; border:0; cursor:pointer; font-weight:700; box-shadow:0 6px 16px rgba(124,58,237,.25) }
+  button.btn.sec { background:var(--mut-bg); color:var(--text); box-shadow:none }
+  .card { background:var(--card); border-radius:var(--r); padding:16px 18px; margin-bottom:14px; box-shadow:var(--sh) }
+  .card h2 { font-size:18px; margin:0 0 4px; font-weight:800; letter-spacing:-.01em }
+  .card h3 { font-size:12px; margin:16px 0 8px; color:var(--accent); font-weight:800; text-transform:uppercase; letter-spacing:.08em }
   .muted { color:var(--muted); font-size:13px }
   .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
   .sp { margin-left:auto }
-  .dot { width:9px; height:9px; border-radius:50%; background:var(--err); display:inline-block }
-  .dot.on { background:var(--ok) }
-  .stalls { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; margin-top:8px }
-  .stall { border:1px solid var(--line); border-radius:10px; padding:7px 8px; font-size:12px; min-height:62px }
-  .stall b { font-size:14px; display:block }
-  .stall.dang_tam { background:var(--run-bg); border-color:var(--accent) }
-  .stall.dat { background:var(--ok-bg); border-color:var(--ok) }
-  .stall.khong_dat { background:var(--err-bg); border-color:var(--err) }
-  .kpis { display:flex; gap:14px; font-size:13px; margin-top:6px }
-  .kpis span b { font-size:15px }
-  .item { display:flex; gap:10px; padding:10px 0; border-bottom:1px solid var(--line) }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--err); display:inline-block; box-shadow:0 0 0 3px color-mix(in srgb, var(--err) 25%, transparent) }
+  .dot.on { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent) }
+  header .dot { box-shadow:none } header .dot:not(.on) { background:#fecdd3 } header .dot.on { background:#6ee7b7; animation:pulse 2s infinite }
+  @keyframes pulse { 50% { box-shadow:0 0 0 5px rgba(110,231,183,.25) } }
+  /* ---- tổng hợp hôm nay ---- */
+  .sum { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px }
+  .sum div { background:var(--card); border-radius:18px; padding:12px 8px; text-align:center; box-shadow:var(--sh) }
+  .sum b { display:block; font-size:22px; font-weight:800; line-height:1.15 }
+  .sum span { font-size:11px; color:var(--muted); font-weight:600 }
+  .sum .c1 b { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent }
+  .sum .c2 b { color:var(--ok) } .sum .c3 b { color:var(--err) } .sum .c4 b { color:var(--g3) }
+  /* ---- phòng tắm và ô ---- */
+  .room { background:var(--mut-bg); border-radius:18px; padding:12px 14px; margin-top:10px }
+  .room .rn { font-weight:800; font-size:15px }
+  .chip { font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; background:var(--card); color:var(--muted) }
+  .chip.on { background:var(--ok-bg); color:var(--ok) } .chip.off { background:var(--err-bg); color:var(--err) }
+  .extras { margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:13px }
+  .stalls { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:8px; margin-top:10px }
+  .stall { background:var(--card); border-radius:16px; padding:9px 10px; font-size:12px; min-height:70px; border:2px solid transparent; position:relative }
+  .stall b { font-size:15px; display:block; font-weight:800 }
+  .stall .st { display:inline-block; margin-top:2px; font-weight:700 }
+  .stall.dang_tam { background:var(--run-bg); border-color:#818cf8 } .stall.dang_tam .st { color:#6366f1 }
+  .stall.dat { background:var(--ok-bg); border-color:var(--ok) } .stall.dat .st { color:var(--ok) }
+  .stall.khong_dat { background:var(--err-bg); border-color:var(--err) } .stall.khong_dat .st { color:var(--err) }
+  .stall.mat_ket_noi { opacity:.6; border-style:dashed; border-color:var(--muted) }
+  .kpis { display:flex; gap:6px; font-size:12px; margin-top:8px; flex-wrap:wrap }
+  .kpis span { background:var(--card); border-radius:12px; padding:4px 10px; font-weight:600 }
+  .kpis span b { font-size:14px }
+  /* ---- danh sách ---- */
+  .item { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--line) }
   .item:last-child { border-bottom:0 }
-  .ico { width:34px; height:34px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; color:#fff }
-  .ico.stall_fail, .ico.deny { background:var(--err) } .ico.session { background:var(--accent) } .ico.door, .ico.ok { background:var(--ok) } .ico.test { background:var(--muted) } .ico.soap { background:#0e9f9a } .ico.device { background:#b7791f }
-  .item .t { font-weight:600 } .item .b { font-size:13px; white-space:pre-line }
-  .item.new .t::after { content:" •"; color:var(--err) }
-  .seg { display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; margin-bottom:10px }
-  .seg button { flex:1; background:none; border:0; padding:8px; font:inherit; color:var(--muted) }
-  .seg button.on { background:var(--accent); color:#fff }
-  .res-dat { color:var(--ok); font-weight:600 } .res-khong_dat { color:var(--err); font-weight:600 } .res-chua_dat { color:var(--muted); font-weight:600 }
-  .login { max-width:360px; margin:12vh auto 0; padding:0 16px }
-  .login input { width:100%; margin-bottom:10px }
+  .ico { width:42px; height:42px; border-radius:14px; flex:none; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; font-weight:800 }
+  .ico.stall_fail, .ico.deny { background:linear-gradient(135deg,#fb7185,#e11d48) } .ico.session { background:linear-gradient(135deg,#818cf8,#7c3aed) }
+  .ico.door, .ico.ok { background:linear-gradient(135deg,#34d399,#059669) } .ico.test { background:linear-gradient(135deg,#cbd5e1,#94a3b8) }
+  .ico.soap { background:linear-gradient(135deg,#22d3ee,#0891b2) } .ico.device { background:linear-gradient(135deg,#fbbf24,#d97706) }
+  .item .t { font-weight:700 } .item .b { font-size:13px; white-space:pre-line; margin-top:2px }
+  .item.new { background:linear-gradient(90deg, color-mix(in srgb, var(--g2) 8%, transparent), transparent); margin:0 -18px; padding-left:18px; padding-right:18px }
+  .item.new .t::after { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--g2); margin-left:6px; vertical-align:middle }
+  .seg { display:flex; gap:8px; overflow-x:auto; margin:0 -14px 12px; padding:2px 14px 4px; scrollbar-width:none }
+  .seg::-webkit-scrollbar { display:none }
+  .seg button { flex:none; background:var(--card); border:0; padding:9px 16px; font:inherit; font-size:13px; font-weight:700; color:var(--muted); border-radius:20px; box-shadow:var(--sh); white-space:nowrap }
+  .seg button.on { background:var(--grad); color:#fff }
+  .res-dat { color:var(--ok); font-weight:700 } .res-khong_dat { color:var(--err); font-weight:700 } .res-chua_dat { color:var(--muted); font-weight:700 }
+  /* ---- đăng nhập ---- */
+  #loginView { min-height:100vh; background:var(--grad); padding:calc(env(safe-area-inset-top) + 10vh) 18px 24px; position:relative; overflow:hidden }
+  #loginView::before, #loginView::after { content:""; position:absolute; border-radius:50%; filter:blur(10px); opacity:.45 }
+  #loginView::before { width:260px; height:260px; background:#22d3ee; top:-80px; right:-80px }
+  #loginView::after { width:220px; height:220px; background:#fbbf24; bottom:-60px; left:-70px }
+  .login { max-width:380px; margin:0 auto; position:relative; z-index:1 }
+  .login .head { text-align:center; color:#fff; margin-bottom:22px }
+  .login .head img { border-radius:22px; box-shadow:0 12px 30px rgba(0,0,0,.25) }
+  .login .head h1 { margin:12px 0 2px; font-size:28px; font-weight:800 }
+  .login form { background:var(--card); border-radius:26px; padding:22px; box-shadow:0 20px 50px rgba(30,27,58,.3) }
+  .login input { width:100%; margin-bottom:12px }
   .err { color:var(--err); font-size:13px }
-  .toast { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); z-index:9; background:var(--card); border:1px solid var(--line);
-           border-left:4px solid var(--accent); border-radius:10px; padding:10px 12px; box-shadow:0 6px 24px rgba(0,0,0,.18); max-width:560px; margin:0 auto }
-  .toast.stall_fail { border-left-color:var(--err) } .toast.door { border-left-color:var(--ok) } .toast.soap, .toast.device { border-left-color:#b7791f }
-  label.sw { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line) }
+  input[type=checkbox] { accent-color:var(--g1) }
+  .toast { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); z-index:9; background:var(--card); border-radius:18px;
+           border-left:6px solid var(--accent); padding:12px 14px; box-shadow:0 12px 32px rgba(30,27,58,.25); max-width:560px; margin:0 auto; animation:drop .3s ease }
+  @keyframes drop { from { transform:translateY(-20px); opacity:0 } }
+  .toast.stall_fail { border-left-color:var(--err) } .toast.door { border-left-color:var(--ok) } .toast.soap, .toast.device { border-left-color:var(--warn) }
+  label.sw { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line) }
   label.sw:last-child { border-bottom:0 }
-  label.sw input { width:20px; height:20px }
-  .empty { text-align:center; color:var(--muted); padding:24px 0 }
+  label.sw span { flex:1 }
+  label.sw input { order:2; appearance:none; -webkit-appearance:none; width:50px; height:30px; border-radius:20px; background:var(--line); position:relative; flex:none; border:0; padding:0; cursor:pointer; transition:background .2s }
+  label.sw input::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.2); transition:transform .2s }
+  label.sw input:checked { background:var(--grad) } label.sw input:checked::after { transform:translateX(20px) }
+  .me { display:flex; align-items:center; gap:12px }
+  .ava { width:48px; height:48px; border-radius:16px; background:var(--grad); color:#fff; display:grid; place-items:center; font-weight:800; font-size:20px }
+  .empty { text-align:center; color:var(--muted); padding:28px 0 }
+  .empty::before { content:"✨"; display:block; font-size:30px; margin-bottom:6px }
 </style>
 </head>
 <body>
 
-<div id="loginView" class="login" hidden>
-  <div style="text-align:center;margin-bottom:18px"><img src="/icons/icon-192.png" alt="" width="72" height="72" style="border-radius:16px"><h1 style="margin:8px 0 0;font-size:22px">Hub Tắm</h1>
-    <div class="muted">Giám sát nhà tắm và khu sạch</div></div>
+<div id="loginView" hidden><div class="login">
+  <div class="head"><img src="/icons/icon-192.png" alt="" width="80" height="80"><h1>Hub Tắm</h1>
+    <div style="opacity:.9">Giám sát nhà tắm và khu sạch</div></div>
   <form id="loginForm">
     <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" autocapitalize="none" required>
     <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
@@ -85,13 +139,15 @@
     <button class="btn" style="width:100%">Đăng nhập</button>
     <div class="err" id="loginErr" style="margin-top:8px"></div>
   </form>
-</div>
+</div></div>
 
 <div id="appView" hidden>
   <header>
-    <h1 id="hTitle">Tổng quan</h1>
-    <span class="dot" id="wsDot" title="Kết nối realtime"></span>
-    <select id="siteSel" style="max-width:48%"></select>
+    <div class="hrow">
+      <div><small id="hHello">Xin chào 👋</small><h1 id="hTitle">Tổng quan</h1></div>
+      <span class="live"><span class="dot" id="wsDot" title="Kết nối realtime"></span><span id="wsTxt">Đang nối</span></span>
+    </div>
+    <div class="site"><select id="siteSel"></select></div>
   </header>
   <main>
     <!-- Tổng quan: site → khu → phòng tắm → ô -->
@@ -132,8 +188,8 @@
       </div>
       <div class="card">
         <h2>Tài khoản</h2>
-        <div class="row"><span id="meName"></span><span class="muted" id="meRole"></span>
-          <a class="sp" id="adminLink" href="/" hidden>Trang quản trị</a></div>
+        <div class="me"><span class="ava" id="meAva">?</span><div><b id="meName"></b><div class="muted" id="meRole"></div></div>
+          <a class="sp" id="adminLink" href="/" hidden>Trang quản trị →</a></div>
         <div class="row" style="margin-top:10px"><button class="btn sec" id="logout">Đăng xuất</button></div>
       </div>
       <div class="card" id="installCard" hidden>
@@ -144,10 +200,10 @@
     </section>
   </main>
   <nav>
-    <button data-pg="home" class="on"><b>🏠</b>Tổng quan</button>
-    <button data-pg="noti"><b>🔔</b>Thông báo<span class="badge" id="notiBadge" hidden></span></button>
-    <button data-pg="log"><b>🚿</b>Lịch sử</button>
-    <button data-pg="set"><b>⚙️</b>Cài đặt</button>
+    <button data-pg="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Tổng quan</button>
+    <button data-pg="noti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Thông báo<span class="badge" id="notiBadge" hidden></span></button>
+    <button data-pg="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Lịch sử</button>
+    <button data-pg="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Cài đặt</button>
   </nav>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -188,7 +244,8 @@ $('logout').onclick = async () => { await api('/api/auth/logout', 'POST').catch(
 async function start() {
   try { me = await api('/api/auth/me'); } catch { return showLogin(); }
   $('loginView').hidden = true; $('appView').hidden = false;
-  $('meName').textContent = me.username;
+  $('meName').textContent = me.username; $('meAva').textContent = (me.username || '?').slice(0, 1).toUpperCase();
+  const h = new Date().getHours(); $('hHello').textContent = (h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối') + ', ' + me.username + ' 👋';
   $('meRole').textContent = { admin:'Quản trị viên', operator:'Điều khiển', viewer:'Chỉ xem' }[me.role] || me.role;
   $('adminLink').hidden = me.role !== 'admin';
   document.querySelectorAll('[data-kind]').forEach(c => c.checked = me.notify_kinds.includes(c.dataset.kind));
@@ -254,7 +311,11 @@ function renderHome() {
     $('pgHome').innerHTML = `<div class="card empty">${sites.length ? 'Không có site được chọn.' : 'Bạn chưa được phân quyền site nào.<br>Hãy nhờ quản trị viên thêm site cho tài khoản này.'}</div>`;
     return;
   }
-  $('pgHome').innerHTML = list.map(s => {
+  const all = list.flatMap(s => s.rooms.flatMap(r => r.devices));
+  const sum = all.reduce((a, d) => { const t = d.today || {}; a.s += +t.sessions || 0; a.p += +t.passed || 0; a.f += +t.fails || 0; return a; }, { s: 0, p: 0, f: 0 });
+  const busy = all.flatMap(stallsOf).filter(st => st.state === 'dang_tam').length;
+  $('pgHome').innerHTML = `<div class="sum"><div class="c1"><b>${sum.s}</b><span>Lượt tắm</span></div><div class="c2"><b>${sum.s ? Math.round(sum.p * 100 / sum.s) + '%' : '–'}</b><span>Tỷ lệ đạt</span></div>
+    <div class="c3"><b>${sum.f}</b><span>Vi phạm</span></div><div class="c4"><b>${busy}</b><span>Đang tắm</span></div></div>` + list.map(s => {
     const areas = [...new Set(s.rooms.map(r => r.area))];
     return `<div class="card"><h2>${esc(s.name)}</h2>${s.address ? `<div class="muted">${esc(s.address)}</div>` : ''}
       ${areas.map(a => `<h3>${esc(a)}</h3>` + s.rooms.filter(r => r.area === a).map(roomHtml).join('')).join('') || '<div class="muted">Chưa có phòng tắm.</div>'}</div>`;
@@ -268,12 +329,12 @@ function roomHtml(r) {
   const target = tl != null ? tl + ' L' : devs.map(d => d.last_data && d.last_data.target_s).find(v => v != null);
   const extras = devs.flatMap(extrasOf);
   const stalls = devs.flatMap(stallsOf);
-  return `<div style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px">
-    <div class="row"><b>${esc(r.name)}</b><span class="dot ${on ? 'on' : ''}"></span><span class="muted">${devs.length ? (on ? 'đang kết nối' : 'mất kết nối') : 'chưa gán thiết bị'}</span>
-      ${target != null ? `<span class="muted sp">mức đạt ${esc(target)}${tl != null ? '' : ' s'}</span>` : ''}</div>
-    ${extras.length ? `<div class="muted" style="margin-top:4px">${extras.join('<br>')}</div>` : ''}
-    <div class="kpis"><span>Hôm nay: <b>${today.s}</b> lượt</span><span style="color:var(--ok)">Đạt <b>${today.p}</b></span><span style="color:var(--err)">Vi phạm <b>${today.f}</b></span></div>
-    ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b>${esc(STATE[st.state] || st.state || '—')}
+  return `<div class="room">
+    <div class="row"><span class="rn">${esc(r.name)}</span><span class="chip ${devs.length ? (on ? 'on' : 'off') : ''}">${devs.length ? (on ? '● Online' : '● Mất kết nối') : 'Chưa gán thiết bị'}</span>
+      ${target != null ? `<span class="muted sp">🎯 ${esc(target)}${tl != null ? '' : ' s'}</span>` : ''}</div>
+    ${extras.length ? `<div class="extras">${extras.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
+    <div class="kpis"><span>🚿 <b>${today.s}</b> lượt</span><span style="color:var(--ok)">✓ Đạt <b>${today.p}</b></span><span style="color:var(--err)">⚠ Vi phạm <b>${today.f}</b></span></div>
+    ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b><span class="st">${esc(STATE[st.state] || st.state || '—')}</span>
       ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span></div>`).join('')}</div>` : ''}
   </div>`;
 }
@@ -347,8 +408,8 @@ const refreshSitesSoon = () => { clearTimeout(refreshT); refreshT = setTimeout((
 function connectWs() {
   if (ws) return;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/ui');
-  ws.onopen = () => $('wsDot').classList.add('on');
-  ws.onclose = () => { $('wsDot').classList.remove('on'); ws = null; if (!$('appView').hidden) setTimeout(connectWs, 3000); };
+  ws.onopen = () => { $('wsDot').classList.add('on'); $('wsTxt').textContent = 'Trực tiếp'; };
+  ws.onclose = () => { $('wsDot').classList.remove('on'); $('wsTxt').textContent = 'Mất kết nối'; ws = null; if (!$('appView').hidden) setTimeout(connectWs, 3000); };
   ws.onmessage = ev => {
     const m = JSON.parse(ev.data);
     if (m.type === 'telemetry') {

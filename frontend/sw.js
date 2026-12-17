@@ -1,5 +1,5 @@
 // Service worker của app Hub Tắm (PWA): cache giao diện để mở nhanh, nhận thông báo đẩy (Web Push).
-const CACHE = 'hubtam-v1';
+const CACHE = 'hubtam-v2';
 const SHELL = ['/app.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-96.png'];
 
 self.addEventListener('install', e => {
