@@ -99,9 +99,11 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 | `03_hub_wifi_scan` | Quét WiFi nền, gửi số mạng/mạng mạnh nhất; ví dụ dữ liệu và lệnh riêng (`scan`) |
 | `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
 | `05_shower_button` | Bản mô phỏng 6 ô tắm bằng công tắc + định danh người tắm bằng thẻ RFID RC522 (chỉ ESP32-S3 N16R8). Xem mục bên dưới |
+| `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **trạm phun xà phòng**, liên lạc với bộ trung tâm S3 qua ESP-NOW. Xem mục "Hệ thống C3 + S3" |
+| `07_shower_gateway_s3` | Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm: loa, OLED, kiểm tra xà phòng, 1 hoặc 2 cửa khu sạch, lưu sự kiện vào flash rồi gửi Hub |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
-File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (18 file: 3 demo x 5 loại board + demo 04 x 2 loại ESP32-S3 + demo 05 cho N16R8). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
+File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (20 file: 3 demo x 5 loại board + demo 04 x 2 loại ESP32-S3 + demo 05 và 07 cho N16R8 + demo 06 cho ESP32-C3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
 
 ### Demo hệ thống tắm có kiểm soát (`04_shower_control`)
 - Nước chỉ được tính khi radar thấy có người trong ô. Nước chảy khi không có người vượt 0,5 L → loa báo "Tắm không đạt, vui lòng tắm lại", lượng đã tính về 0, nhắc lại mỗi 15 s nếu vẫn xả. Đủ lượng cài đặt (mặc định 20 L) → loa báo "Tắm đạt". Không nước, không người 60 s → kết thúc lượt.
@@ -152,6 +154,47 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 - OLED: ô đã quẹt thẻ có dấu `#`; có người mà chưa quẹt thẻ thì nhấp nháy `THE?`.
 - Web: dữ liệu từng ô hiện dạng "Ô 3 · Nước đã tính", "Ô 3 · Người tắm" (tên theo thẻ). Ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này; "Reset lượt tắm" chọn được một ô hoặc tất cả.
 
+### Hệ thống C3 + S3 có trạm xà phòng (`06_shower_node_c3` + `07_shower_gateway_s3`)
+Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub) và **mỗi ô tắm / mỗi trạm xà phòng một ESP32-C3 SuperMini** (không cần WiFi). C3 nói chuyện với S3 bằng ESP-NOW trên kênh WiFi của router.
+
+**Quy trình của người tắm:** quẹt thẻ ở trạm xà phòng → đứng vào vị trí, bơm phun 15 s → vào ô tắm quẹt thẻ (S3 kiểm tra thẻ đã phun xà phòng trong 15 phút) → van mở, tắm đủ 20 L khi có người → loa "đạt" → quẹt thẻ ở cửa khu sạch, cửa mở 5 s. Mọi mốc cài trên trang Hub.
+
+| Tình huống | Hệ thống làm gì |
+|---|---|
+| Quẹt thẻ vào ô khi chưa phun xà phòng | Không nhận thẻ, van đóng, loa "Ô tắm số N. Bạn chưa phun xà phòng, vui lòng quay lại trạm phun xà phòng", app nhận thông báo loại **Xà phòng** |
+| Bình xà phòng sắp hết (phao) | Trạm không phun (bảo vệ bơm), loa nhắc, app nhận thông báo. Trong lúc chờ châm, ô tắm **tạm miễn** kiểm tra xà phòng (lượt tắm ghi "được miễn") để không chặn người tắm |
+| Trạm xà phòng mất kết nối, hoặc phòng chưa có trạm | Tạm miễn kiểm tra như trên. Tắt hẳn yêu cầu xà phòng: đặt "Bắt buộc phun xà phòng" = 0 |
+| Xả nước khi không có người quá 5 s | KHÔNG ĐẠT, xóa lượng đã tính, loa đọc, app nhận thông báo |
+| C3 mất liên lạc S3 lúc quẹt thẻ | Mặc định vẫn cho tắm (lượt ghi "xà phòng: không rõ"), đổi bằng mốc "Mất liên lạc vẫn cho tắm" = 0. Bản ghi giữ trong C3 và gửi lại khi có liên lạc |
+| Node mất tín hiệu quá 1 phút | App nhận thông báo loại **Thiết bị** |
+| Mất mạng Hub | S3 ghi sự kiện vào flash (tối đa 2000), có mạng thì gửi lần lượt, chỉ xóa khi Hub xác nhận |
+| Cửa khu sạch mở quá 30 s | Còi + loa nhắc đóng cửa + thông báo app (chỉ khi có lắp công tắc cửa) |
+
+**Chân C3 SuperMini** (`node_config.h`; tránh GPIO2/8/9, 18/19):
+
+| Thiết bị | Ô tắm | Trạm xà phòng |
+|---|---|---|
+| RC522 SCK / MOSI / MISO / SS / RST | 4 / 6 / 5 / 7 / 10 | 4 / 6 / 5 / 7 / 10 |
+| Cảm biến người (RD-03 OT1, hoặc IR) | GPIO3 | GPIO3 |
+| YF-S201 dây vàng qua chia áp 10k/20k | GPIO1 | – |
+| MOSFET van nước 12 V thường đóng | GPIO0 | – |
+| MOSFET bơm xà phòng / van xà phòng | – | GPIO0 / GPIO1 |
+| Phao báo mức bình (nối GND, pull-up nội) | – | GPIO21 |
+
+**Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42, RC522 cửa SCK12 MOSI11 MISO13 RST9; cửa 1: SS10, relay khóa 17, công tắc cửa (reed) 18, nút mở bên trong 21; cửa 2: SS14, relay 1, reed 2, nút 4; còi 47, LED xanh 39, đỏ 40. Relay hút = mở khóa (khóa từ: cấp nguồn khóa qua tiếp điểm NC của relay, nút khẩn cấp NC nối tiếp nguồn khóa).
+
+**Cài đặt lần đầu** (Serial Monitor 115200, mỗi lệnh lưu flash rồi tự khởi động lại):
+1. Nạp `07_shower_gateway_s3` cho S3 trên trang "Nạp firmware" (nhập WiFi + server như thường). Gõ `khoa <khóa phòng 8-63 ký tự>`, `phong <số phòng>`, nếu có 2 cửa (Nam/Nữ) thì `socua 2`.
+2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Trạm xà phòng: `vaitro xaphong` và `so <số trạm, vd 10>`. Hai cửa: ô thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`.
+3. C3 tự dò kênh và kết nối S3 (LED nháy nhanh = chưa kết nối). Gõ `status` trên S3 để xem danh sách node.
+4. Gán S3 vào phòng trên trang Hub. Mốc cài đặt (lít, xà phòng, cửa, âm lượng...) hiện trong tab Giám sát → "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3. Có nút mở cửa, đổi chế độ cửa (tự động / luôn mở / khóa) và mồi bơm xà phòng.
+
+Thử không cần cảm biến (gõ trên C3): `the AABBCCDD` (giả lập quẹt thẻ), `gia nguoi 1`, `gia nuoc 12` (L/phút), `gia muc 1`, `gia tat`. Trên S3: `cua AABBCCDD [1|2]`, `xp AABBCCDD` (ghi thẻ đã phun), `play 4 3`.
+
+**Bảo mật đường ESP-NOW:** mỗi gói có mã HMAC-SHA256 theo khóa phòng (gói giả hoặc của phòng khác bị bỏ), chống phát lại bằng nonce phiên do S3 cấp + số thứ tự. Phải đổi khóa mặc định (OLED/Serial nhắc). Mã nguồn giao thức: `firmware/libraries/ShowerLink`.
+
+Giọng loa trung tâm (30 câu "Ô tắm số N" và các câu xà phòng / cửa) nén IMA-ADPCM (~620 KB). Đổi câu: sửa `PHRASES` trong `firmware/tools/google_tts_gateway.py`, chạy script rồi `python3 firmware/build.py --demos 07_shower_gateway_s3`.
+
 ### Giọng thông báo (demo 04 và 05)
 Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmware (file gốc ở `firmware/tools/voice/`). Đổi câu:
 
@@ -175,20 +218,21 @@ ESP32 → server:
 - `{"type":"ack","id":<id lệnh>,"ok":true}`
 - `{"type":"event","kind":"stall_fail","stall":2,"uid":"04A1B2C3","nopres_s":2.3}` (ô vừa KHÔNG ĐẠT → thông báo)
 - `{"type":"event","kind":"door","eid":"<mã duy nhất>","door":"sach","uid":"04A1B2C3","allowed":true,"reason":"..."}` (quẹt thẻ cửa khu sạch; server trả `{"type":"event_ack","eid"}`, gửi lại không bị trùng)
-- `{"type":"event","kind":"card","stall":2,"uid":"04A1B2C3"}` (quẹt thẻ), `{"type":"event","kind":"shower_session","sid":..,"stall","uid","result","water_s","target_s","fails","duration_s","ended_ago_s"}` (lượt tắm; server trả `{"type":"event_ack","sid"}`)
+- `{"type":"event","kind":"card","stall":2,"uid":"04A1B2C3"}` (quẹt thẻ), `{"type":"event","kind":"shower_session","sid":..,"stall","uid","result","water_s","target_s","fails","duration_s","ended_ago_s"}` (lượt tắm; server trả `{"type":"event_ack","sid"}`). Bộ trung tâm S3 gửi `water_l`, `target_l` (lít), `soap` (`ok`/`none`/`waived`/`unknown`), `group` thay cho `water_s`.
+- Bộ trung tâm S3 (luôn có `eid`, server trả `event_ack` và bỏ trùng): `soap {station, uid, ok, sprayed_s}` (lưu lịch sử phun), `soap_skip {stall, uid}`, `soap_low {station, low}`, `door_alarm {door, open_s}`, `node_link {node, role, online}`, `stall_fail` có `eid`, `door` có `door: "sach2"` cho cửa 2.
 
 Server → ESP32:
 - `{"type":"command","id":12,"command":"relay","payload":{"on":true}}`
 
-Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`, `shower_config`, `shower_door`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
+Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`, `shower_config`, `shower_door`, `door_open`, `door_mode`, `soap_prime`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
 
 ## API REST
 Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn dùng `DEVICE_TOKEN`.
 - `GET  /api/devices`, `GET /api/telemetry?device=...&limit=100`, `GET /api/commands?device=...`
 - `POST /api/command` `{"device_id":"esp32s3-01","command":"relay","payload":{"on":true}}` (admin/operator)
-- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó), `shower_door {uid}` (mô phỏng quẹt thẻ cửa khu sạch)
+- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-30}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó; bộ trung tâm S3 thêm `target_l` 1-200, `valve_mode` 0/1, `offline_accept` 0/1, `door_open_s` 1-30, `door_alarm_s` 0-600, `soap_required` 0/1, `soap_valid_s` 60-7200, `spray_s` 3-60, `soap_min_s` 1-60, `soap_arm_s` 5-120, `volume` 10-100), `shower_door {uid, door?: 1|2}` (mô phỏng quẹt thẻ cửa khu sạch), `door_open {door}`, `door_mode {door, mode: auto|open|locked}`, `soap_prime {station: 0 = mọi trạm, s: 1-30}`
 - Quản trị (admin): `/api/admin/users` (`sites: [id]`), `/api/admin/devices/:id` (`name`, `room_id`), `/api/admin/audit`, `POST/PATCH/DELETE /api/admin/sites[/:id]` `{name, address}`, `/api/admin/rooms[/:id]` `{site_id, area, name}`
-- Site và thông báo: `GET /api/sites` (site → phòng → thiết bị, trạng thái, số liệu hôm nay), `GET /api/notifications?site&kind&before&limit`, `GET /api/shower/doors?site&from&to`, `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|test`, `PUT /api/me/notify {kinds: [stall_fail, session, door]}`
+- Site và thông báo: `GET /api/sites` (site → phòng → thiết bị, trạng thái, số liệu hôm nay), `GET /api/notifications?site&kind&before&limit`, `GET /api/shower/doors?site&from&to`, `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|test`, `PUT /api/me/notify {kinds: [stall_fail, session, door, soap, device]}`, `GET /api/shower/soaps?site&from&to` (lịch sử phun xà phòng)
 - Demo tắm: `GET /api/shower/sessions?site=..&from=YYYY-MM-DD&to=...&result=dat|khong_dat|chua_dat&q=...`, `GET /api/shower/sessions.csv` (cùng bộ lọc), `GET /api/shower/summary?from&to`, `GET /api/shower/people`; admin: `POST/PATCH/DELETE /api/shower/people[/:id]` `{card_uid, name, note, active}`, `GET /api/shower/taps`
 
 Lệnh gửi khi ESP32 offline sẽ được lưu ở trạng thái `pending` và gửi lại khi thiết bị kết nối.

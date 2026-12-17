@@ -13,7 +13,7 @@ const DEVICE_TOKEN = process.env.DEVICE_TOKEN || '';
 const COOKIE = 'hub_session';
 const SESSION_HOURS = 12;
 const REMEMBER_DAYS = 30;          // app PWA trên điện thoại: "Ghi nhớ đăng nhập"
-const NOTIFY_KINDS = ['stall_fail', 'session', 'door'];
+const NOTIFY_KINDS = ['stall_fail', 'session', 'door', 'soap', 'device'];
 const ROLES = ['admin', 'operator', 'viewer'];
 
 let JWT_SECRET = process.env.JWT_SECRET || '';
@@ -132,10 +132,18 @@ const COMMANDS = {
   scan:     () => ({}),   // demo hub-wifi-scan
   // demo shower-control
   shower_target: (p) => typeof p.liters === 'number' && p.liters >= 1 && p.liters <= 500 ? { liters: Math.round(p.liters * 10) / 10 } : null,
-  shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 7) ? { stall: p.stall } : null,
-  shower_door:   (p) => typeof p.uid === 'string' && /^[0-9A-Fa-f]{4,20}$/.test(p.uid) ? { uid: p.uid.toUpperCase() } : null,  // mô phỏng quẹt thẻ cửa sạch
+  shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 30) ? { stall: p.stall } : null,
+  shower_door:   (p) => typeof p.uid === 'string' && /^[0-9A-Fa-f]{4,20}$/.test(p.uid) && (p.door === undefined || int(p.door, 1, 2))
+    ? { uid: p.uid.toUpperCase(), door: p.door || 1 } : null,  // mô phỏng quẹt thẻ cửa sạch
+  // bộ trung tâm S3 (demo 07): cửa khu sạch + trạm xà phòng
+  door_open:     (p) => int(p.door ?? 1, 1, 2) ? { door: p.door ?? 1 } : null,
+  door_mode:     (p) => int(p.door ?? 1, 1, 2) && ['auto', 'open', 'locked'].includes(p.mode) ? { door: p.door ?? 1, mode: p.mode } : null,
+  soap_prime:    (p) => int(p.station ?? 0, 0, 30) && int(p.s ?? 5, 1, 30) ? { station: p.station ?? 0, s: p.s ?? 5 } : null,
   shower_config: (p) => {   // mốc thời gian ô tắm (giây); gửi mục nào thì đổi mục đó
-    const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200] };
+    const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
+      // bộ trung tâm S3 + node C3
+      target_l: [1, 200], valve_mode: [0, 1], offline_accept: [0, 1], door_open_s: [1, 30], door_alarm_s: [0, 600],
+      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 60], soap_min_s: [1, 60], soap_arm_s: [5, 120], volume: [10, 100] };
     const out = {};
     for (const [k, [lo, hi]] of Object.entries(LIM)) {
       if (p[k] === undefined) continue;
@@ -582,25 +590,29 @@ async function handleDeviceEvent(ws, devId, m) {
     const ago = num(m.ended_ago_s, 0, 30 * 86400) ? m.ended_ago_s : 0;
     const dur = num(m.duration_s, 0, 86400) ? m.duration_s : 0;
     const p = await personByUid(uid);
+    const liters = num(m.water_l, 0, 1e6);   // bộ trung tâm S3: nước tính bằng lít (YF-S201)
     const r = await pool.query(`
-      INSERT INTO shower_sessions(device_id, sid, stall, card_uid, person_name, result, water_s, target_s, fails, ended_at, started_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9, now() - make_interval(secs => $10::float8), now() - make_interval(secs => $10::float8 + $11::float8))
+      INSERT INTO shower_sessions(device_id, sid, stall, card_uid, person_name, result, water_s, target_s, fails, ended_at, started_at, water_l, target_l, soap, grp)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9, now() - make_interval(secs => $10::float8), now() - make_interval(secs => $10::float8 + $11::float8), $12,$13,$14,$15)
       ON CONFLICT (device_id, sid) DO NOTHING RETURNING *`,
       [devId, sid, m.stall, uid || null, p ? p.name : null, m.result,
-       num(m.water_s, 0, 1e6) ? m.water_s : 0, num(m.target_s, 0, 1e6) ? m.target_s : 0,
-       int(m.fails, 0, 10000) ? m.fails : 0, ago, dur]);
+       liters ? null : num(m.water_s, 0, 1e6) ? m.water_s : 0, liters ? null : num(m.target_s, 0, 1e6) ? m.target_s : 0,
+       int(m.fails, 0, 10000) ? m.fails : 0, ago, dur,
+       liters ? m.water_l : null, liters && num(m.target_l, 0, 1e6) ? m.target_l : null,
+       SOAP_STATES.includes(m.soap) ? m.soap : null, int(m.group, 1, 2) ? m.group : null]);
     ws.send(JSON.stringify({ type: 'event_ack', sid }));   // kể cả khi trùng: thiết bị bỏ khỏi hàng đợi
     if (r.rowCount) {
       const row = r.rows[0];
       broadcast({ type: 'shower_session', ...row }, devId);
       const who = row.person_name || (uid ? 'Thẻ ' + uid : 'Người tắm chưa quẹt thẻ');
       await notify(devId, 'session', `Ô ${row.stall}: hoàn thành lượt tắm – ${RESULT_VI[row.result]}`,
-        `${who} · nước ${r1(row.water_s)}/${r1(row.target_s)}${row.fails ? ` · ${row.fails} lần vi phạm` : ''}`,
+        `${who} · nước ${waterTxt(row)}${row.fails ? ` · ${row.fails} lần vi phạm` : ''}${row.soap ? ` · xà phòng: ${SOAP_VI[row.soap]}` : ''}`,
         { stall: row.stall, result: row.result, uid: uid || null, session_id: row.id });
     }
   } else if (m.kind === 'stall_fail') {
     // Ô tắm vừa chuyển sang KHÔNG ĐẠT (xả nước khi không có người)
     if (!int(m.stall, 1, 64)) return;
+    if (m.eid !== undefined && !(await firstSeen(ws, devId, m.eid))) return;
     const p = await personByUid(uid);
     const who = p ? p.name : uid ? 'Thẻ ' + uid : 'Chưa quẹt thẻ';
     await notify(devId, 'stall_fail', `Ô ${m.stall}: tắm KHÔNG ĐẠT`,
@@ -610,7 +622,7 @@ async function handleDeviceEvent(ws, devId, m) {
     // Quẹt thẻ ở cửa vào khu sạch: được mở (có lượt đạt) hoặc bị từ chối
     const eid = String(m.eid || '').slice(0, 40);
     if (!eid || typeof m.allowed !== 'boolean') return;
-    const door = ['sach', 'vao'].includes(m.door) ? m.door : 'sach';
+    const door = DOOR_VI[m.door] ? m.door : 'sach';
     const p = await personByUid(uid);
     const r = await pool.query(`
       INSERT INTO door_events(device_id, eid, door, card_uid, person_name, allowed, reason, ts)
@@ -622,12 +634,74 @@ async function handleDeviceEvent(ws, devId, m) {
     if (r.rowCount) {
       const who = p ? p.name : uid ? 'Thẻ ' + uid : 'Không rõ thẻ';
       broadcast({ type: 'door_event', ...r.rows[0] }, devId);
-      await notify(devId, 'door', m.allowed ? `Vào khu sạch: ${who}` : `Từ chối vào khu sạch: ${who}`,
+      await notify(devId, 'door', (m.allowed ? `Vào ${DOOR_VI[door]}: ${who}` : `Từ chối vào ${DOOR_VI[door]}: ${who}`),
         m.allowed ? 'Đã có lượt tắm đạt, cửa đã mở' : (txt(m.reason, 120) || 'Chưa có lượt tắm đạt'),
         { allowed: m.allowed, uid: uid || null, door });
     }
+  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link'].includes(m.kind)) {
+    // Sự kiện của bộ trung tâm S3 (demo 07): luôn có eid, gửi lại tới khi nhận event_ack
+    if (!(await firstSeen(ws, devId, m.eid))) return;
+    const ago = num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0;
+    if (m.kind === 'soap') {   // phun xà phòng ở trạm (không báo app, chỉ lưu)
+      if (!uid || !int(m.station, 1, 64)) return;
+      const p = await personByUid(uid);
+      const r = await pool.query(`INSERT INTO soap_events(device_id, eid, station, card_uid, person_name, ok, sprayed_s, ts)
+        VALUES($1,$2,$3,$4,$5,$6,$7, now() - make_interval(secs => $8::float8)) ON CONFLICT DO NOTHING RETURNING *`,
+        [devId, String(m.eid).slice(0, 40), m.station, uid, p ? p.name : null, m.ok === true, num(m.sprayed_s, 0, 600) ? m.sprayed_s : 0, ago]);
+      if (r.rowCount) broadcast({ type: 'soap_event', ...r.rows[0] }, devId);
+    } else if (m.kind === 'soap_skip') {
+      if (!int(m.stall, 1, 64)) return;
+      const p = await personByUid(uid);
+      await notify(devId, 'soap', `Ô ${m.stall}: chưa phun xà phòng`,
+        `${p ? p.name : uid ? 'Thẻ ' + uid : 'Không rõ thẻ'} quẹt thẻ vào ô khi chưa qua trạm xà phòng, đã yêu cầu quay lại`,
+        { stall: m.stall, uid: uid || null });
+    } else if (m.kind === 'soap_low') {
+      if (!int(m.station, 1, 64) || typeof m.low !== 'boolean') return;
+      await notify(devId, 'soap', m.low ? `Trạm xà phòng ${m.station}: sắp hết dung dịch` : `Trạm xà phòng ${m.station}: đã châm đầy`,
+        m.low ? 'Cần châm thêm xà phòng. Trong lúc chờ, ô tắm tạm miễn kiểm tra xà phòng.' : 'Trạm hoạt động bình thường trở lại.',
+        { station: m.station, low: m.low });
+    } else if (m.kind === 'door_alarm') {
+      const door = DOOR_VI[m.door] ? m.door : 'sach';
+      await notify(devId, 'door', `Cửa ${DOOR_VI[door]} mở quá lâu`,
+        `Cửa đang mở${num(m.open_s, 0, 86400) ? ` ${Math.round(m.open_s)} giây` : ''}, hãy kiểm tra và đóng cửa`, { door, alarm: true });
+    } else if (m.kind === 'node_link') {
+      if (!int(m.node, 1, 64) || typeof m.online !== 'boolean') return;
+      const what = m.role === 'xaphong' ? `Trạm xà phòng ${m.node}` : `Ô ${m.node}`;
+      await notify(devId, 'device', m.online ? `${what}: đã kết nối lại` : `${what}: mất kết nối với bộ trung tâm`,
+        m.online ? 'Bộ trung tâm đã nhận lại tín hiệu.' : 'Không nhận được tín hiệu hơn 1 phút. Kiểm tra nguồn điện của node.',
+        { node: m.node, online: m.online });
+    }
   }
 }
+
+// Sự kiện có eid (bộ trung tâm gửi lại khi chưa nhận event_ack): trả ack, trả false nếu đã xử lý rồi
+async function firstSeen(ws, devId, eidRaw) {
+  const eid = String(eidRaw || '').slice(0, 40);
+  if (!eid) return false;
+  const r = await pool.query('INSERT INTO device_events_seen(device_id, eid) VALUES($1,$2) ON CONFLICT DO NOTHING', [devId, eid]);
+  ws.send(JSON.stringify({ type: 'event_ack', eid }));
+  return r.rowCount > 0;
+}
+const SOAP_STATES = ['ok', 'none', 'waived', 'unknown'];
+const SOAP_VI = { ok: 'đã phun', none: 'chưa phun', waived: 'được miễn', unknown: 'không rõ (mất liên lạc)' };
+const DOOR_VI = { sach: 'khu sạch', sach2: 'khu sạch (cửa 2)', vao: 'cửa vào' };
+const waterTxt = (r) => r.water_l != null ? `${r1(r.water_l)}/${r1(r.target_l)} L` : `${r1(r.water_s)}/${r1(r.target_s)}`;
+
+app.get('/api/shower/soaps', auth(), wrap(async (req, res) => {
+  const u = req.user, v = [], w = [];
+  if (u.devices !== null) { v.push([...u.devices]); w.push(`e.device_id = ANY($${v.length})`); }
+  if (parseInt(req.query.site)) { v.push(parseInt(req.query.site)); w.push(`r.site_id = $${v.length}`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '')) { v.push(req.query.from); w.push(`e.ts >= $${v.length}::date`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '')) { v.push(req.query.to); w.push(`e.ts < $${v.length}::date + interval '1 day'`); }
+  v.push(Math.min(parseInt(req.query.limit) || 100, 1000));
+  const r = await pool.query(`
+    SELECT e.*, COALESCE(e.person_name, p.name) AS person_name,
+      CASE WHEN r.id IS NULL THEN COALESCE(d.name, e.device_id) ELSE s.name || ' · ' || r.area || ' · ' || r.name END AS place
+    FROM soap_events e LEFT JOIN shower_people p ON p.card_uid = e.card_uid LEFT JOIN devices d ON d.id = e.device_id
+      LEFT JOIN rooms r ON r.id = d.room_id LEFT JOIN sites s ON s.id = r.site_id
+    ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY e.ts DESC LIMIT $${v.length}`, v);
+  res.json(r.rows);
+}));
 
 app.get('/api/shower/doors', auth(), wrap(async (req, res) => {
   const u = req.user, v = [], w = [];
@@ -658,7 +732,7 @@ async function listSessions(req, limit) {
   v.push(limit);
   const r = await pool.query(`
     SELECT s.id, s.device_id, d.name AS device_name, s.stall, s.card_uid, COALESCE(s.person_name, p.name) AS person_name,
-           s.result, s.water_s, s.target_s, s.fails, s.started_at, s.ended_at,
+           s.result, s.water_s, s.target_s, s.water_l, s.target_l, s.soap, s.grp, s.fails, s.started_at, s.ended_at,
            CASE WHEN r.id IS NULL THEN COALESCE(d.name, s.device_id) ELSE st.name || ' · ' || r.area || ' · ' || r.name END AS place
     FROM shower_sessions s LEFT JOIN shower_people p ON p.card_uid = s.card_uid LEFT JOIN devices d ON d.id = s.device_id
       LEFT JOIN rooms r ON r.id = d.room_id LEFT JOIN sites st ON st.id = r.site_id
@@ -675,9 +749,10 @@ app.get('/api/shower/sessions.csv', auth(), wrap(async (req, res) => {
   const rows = await listSessions(req, 50000);
   const cell = (x) => { const t = x === null || x === undefined ? '' : String(x); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const fmtT = (t) => t ? new Date(t).toLocaleString('vi-VN', { timeZone: process.env.TZ_REPORT || 'Asia/Ho_Chi_Minh' }) : '';
-  const lines = [['Thời gian vào', 'Thời gian ra', 'Người tắm', 'Mã thẻ', 'Phòng tắm', 'Ô', 'Kết quả', 'Nước đã tính', 'Mức cần đạt', 'Số lần vi phạm']]
+  const lines = [['Thời gian vào', 'Thời gian ra', 'Người tắm', 'Mã thẻ', 'Phòng tắm', 'Ô', 'Kết quả', 'Nước đã tính', 'Mức cần đạt', 'Đơn vị', 'Số lần vi phạm', 'Xà phòng']]
     .concat(rows.map(r => [fmtT(r.started_at), fmtT(r.ended_at), r.person_name || (r.card_uid ? 'Thẻ chưa đăng ký' : 'Không quẹt thẻ'),
-      r.card_uid || '', r.place, r.stall, RESULT_VI[r.result] || r.result, r.water_s, r.target_s, r.fails]));
+      r.card_uid || '', r.place, r.stall, RESULT_VI[r.result] || r.result,
+      r.water_l ?? r.water_s, r.target_l ?? r.target_s, r.water_l != null ? 'lít' : 'giây', r.fails, r.soap ? SOAP_VI[r.soap] : '']));
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="luot-tam-${new Date().toISOString().slice(0, 10)}.csv"`);
   res.send('\ufeff' + lines.map(l => l.map(cell).join(',')).join('\r\n'));   // BOM để Excel đọc đúng tiếng Việt
@@ -912,6 +987,30 @@ async function migrate() {
       PRIMARY KEY (user_id, site_id)
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_kinds TEXT[] NOT NULL DEFAULT '{stall_fail,session,door}';
+    ALTER TABLE users ALTER COLUMN notify_kinds SET DEFAULT '{stall_fail,session,door,soap,device}';
+    ALTER TABLE shower_sessions ADD COLUMN IF NOT EXISTS water_l REAL;
+    ALTER TABLE shower_sessions ADD COLUMN IF NOT EXISTS target_l REAL;
+    ALTER TABLE shower_sessions ADD COLUMN IF NOT EXISTS soap TEXT;
+    ALTER TABLE shower_sessions ADD COLUMN IF NOT EXISTS grp INT;
+    CREATE TABLE IF NOT EXISTS soap_events (
+      id          BIGSERIAL PRIMARY KEY,
+      device_id   TEXT NOT NULL,
+      eid         TEXT NOT NULL,
+      station     INT  NOT NULL,
+      card_uid    TEXT,
+      person_name TEXT,
+      ok          BOOLEAN NOT NULL,
+      sprayed_s   REAL,
+      ts          TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (device_id, eid)
+    );
+    CREATE INDEX IF NOT EXISTS idx_soap_events_card ON soap_events(card_uid, ts DESC);
+    CREATE TABLE IF NOT EXISTS device_events_seen (
+      device_id TEXT NOT NULL,
+      eid       TEXT NOT NULL,
+      ts        TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (device_id, eid)
+    );
     CREATE TABLE IF NOT EXISTS notifications (
       id        BIGSERIAL PRIMARY KEY,
       ts        TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -963,6 +1062,10 @@ async function migrate() {
   }
   await pool.query("DELETE FROM audit_log WHERE ts < now() - interval '180 days'");
   await pool.query("DELETE FROM notifications WHERE ts < now() - interval '90 days'");
+  await pool.query("DELETE FROM device_events_seen WHERE ts < now() - interval '60 days'");
+  // Một lần: bật 2 loại thông báo mới (xà phòng, mất kết nối thiết bị) cho tài khoản đã có
+  const mig = await pool.query("INSERT INTO settings(key, value) VALUES('notify_v2', 'true') ON CONFLICT DO NOTHING");
+  if (mig.rowCount) await pool.query("UPDATE users SET notify_kinds = notify_kinds || '{soap,device}'::text[] WHERE NOT ('soap' = ANY(notify_kinds))");
 }
 
 (async () => {

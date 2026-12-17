@@ -209,6 +209,42 @@
         }
       },
       "source": "firmware/demos/05_shower_button/"
+    },
+    {
+      "id": "shower-node-c3",
+      "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
+      "version": "1.0.0",
+      "needsWifi": false,
+      "targets": [
+        "esp32c3"
+      ],
+      "description": "Một firmware cho cả ô tắm và trạm phun xà phòng, chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: RC522 SCK4 MOSI6 MISO5 SS7 RST10, radar RD-03 OT1→GPIO3, YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET). Trạm xà phòng: RC522 như trên, cảm biến người GPIO3, bơm GPIO0, van GPIO1, phao mức bình GPIO21. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>. Không cần cấu hình WiFi.",
+      "builds": {
+        "esp32c3": {
+          "file": "06_shower_node_c3.esp32c3.bin",
+          "size": 799520,
+          "sha256": "d48ca808c7ab664f716ff5b42b16cc392ac42f76cbfbec8d4bdf8325fb54445e"
+        }
+      },
+      "source": "firmware/demos/06_shower_node_c3/"
+    },
+    {
+      "id": "shower-gateway",
+      "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
+      "version": "1.0.0",
+      "needsWifi": true,
+      "targets": [
+        "esp32s3-n16r8"
+      ],
+      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) qua ESP-NOW có mã xác thực. Đọc loa trung tâm cho mọi ô (MAX98357A BCLK15 LRC16 DIN7), OLED SDA41 SCL42. Kiểm tra thẻ đã phun xà phòng trước khi cho tắm. Điều khiển 1 hoặc 2 cửa khu sạch: RC522 SCK12 MOSI11 MISO13 RST9, cửa 1 SS10 relay17 reed18 nút21, cửa 2 SS14 relay1 reed2 nút4; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub, mất mạng không mất dữ liệu. Mọi mốc thời gian cài trên trang Hub. Sau khi nạp, đặt khóa phòng qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "07_shower_gateway_s3.esp32s3-n16r8.bin",
+          "size": 1668368,
+          "sha256": "1c2606a994d143d71a8c7ab26d882a37f0f79c2fcbaf0b557fb1d04cb11a34fd"
+        }
+      },
+      "source": "firmware/demos/07_shower_gateway_s3/"
     }
   ]
 }

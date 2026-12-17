@@ -132,24 +132,44 @@
         <label>Ô tắm – lượng nước cần đạt (lít; bản nút ấn: giây):</label>
         <input type="number" id="showerTarget" value="20" min="1" max="500" step="0.5" style="width:90px">
         <button id="btnShowerTarget">Đặt</button>
-        <select id="showerStall" style="width:auto"><option value="0">Tất cả ô</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+        <select id="showerStall" style="width:auto"><option value="0">Tất cả ô</option></select>
         <button class="sec" id="btnShowerReset">Reset lượt tắm</button>
       </div>
       <div id="showerCfg" style="display:none;margin-bottom:10px;border:1px solid var(--line,#ddd);border-radius:8px;padding:10px">
         <b>Cài đặt mốc ô tắm</b> <small class="muted">(áp dụng cho mọi ô của thiết bị này, lưu trên board)</small>
         <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:10px">
           <label>Lượng nước cần đạt (giây)<br><input type="number" data-cfg="target_s" min="1" max="500" step="0.5" style="width:90px"></label>
+          <label>Lượng nước cần đạt (lít)<br><input type="number" data-cfg="target_l" min="1" max="200" step="0.5" style="width:90px"></label>
           <label>Xả nước khi không có người quá (giây) thì KHÔNG ĐẠT<br><input type="number" data-cfg="nopres_s" min="0.5" max="60" step="0.5" style="width:90px"></label>
           <label>Không người + không nước bao lâu thì kết thúc lượt, reset ô (giây)<br><input type="number" data-cfg="session_end_s" min="5" max="600" step="1" style="width:90px"></label>
           <label>Nhắc lại "tắm chưa đạt" sau (giây)<br><input type="number" data-cfg="fail_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Nhắc lại "quẹt thẻ" sau (giây)<br><input type="number" data-cfg="card_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Lượt ĐẠT được dùng qua cửa khu sạch trong (giây)<br><input type="number" data-cfg="door_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
+          <label>Mở khóa cửa khu sạch trong (giây)<br><input type="number" data-cfg="door_open_s" min="1" max="30" step="1" style="width:90px"></label>
+          <label>Cửa mở quá (giây) thì báo động, 0 = tắt<br><input type="number" data-cfg="door_alarm_s" min="0" max="600" step="5" style="width:90px"></label>
+          <label>Bắt buộc phun xà phòng trước khi tắm (1 = có, 0 = không)<br><input type="number" data-cfg="soap_required" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Phun xà phòng có giá trị trong (giây)<br><input type="number" data-cfg="soap_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
+          <label>Thời gian phun xà phòng mỗi người (giây)<br><input type="number" data-cfg="spray_s" min="3" max="60" step="1" style="width:90px"></label>
+          <label>Phun ít nhất (giây) mới tính là đã phun<br><input type="number" data-cfg="soap_min_s" min="1" max="60" step="1" style="width:90px"></label>
+          <label>Quẹt thẻ xong có (giây) để đứng vào vị trí phun<br><input type="number" data-cfg="soap_arm_s" min="5" max="120" step="1" style="width:90px"></label>
+          <label>Van nước ô tắm (1 = chỉ mở khi đã quẹt thẻ hợp lệ, 0 = luôn mở)<br><input type="number" data-cfg="valve_mode" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Mất liên lạc bộ trung tâm vẫn cho tắm (1 = có, 0 = không)<br><input type="number" data-cfg="offline_accept" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Âm lượng loa (%)<br><input type="number" data-cfg="volume" min="10" max="100" step="5" style="width:90px"></label>
         </div>
         <div class="row" style="margin-top:8px"><button id="btnShowerCfg">Lưu cài đặt</button> <small id="showerCfgMsg" class="muted"></small></div>
         <div class="row" style="margin-top:10px">
           <label>Mô phỏng quẹt thẻ cửa khu sạch:</label>
           <input id="doorUid" placeholder="Mã thẻ, vd 04A1B2C3" style="width:170px">
+          <select id="doorNo" style="width:auto"><option value="1">Cửa 1</option><option value="2">Cửa 2</option></select>
           <button class="sec" id="btnDoor">Quẹt thẻ</button>
+        </div>
+        <div class="row" id="gwCtl" style="margin-top:10px;flex-wrap:wrap" hidden>
+          <label>Cửa khu sạch:</label>
+          <button class="sec" id="btnDoorOpen">Mở cửa 5 giây</button>
+          <select id="doorMode" style="width:auto"><option value="auto">Tự động (quẹt thẻ)</option><option value="open">Luôn mở</option><option value="locked">Khóa (chỉ nút bên trong)</option></select>
+          <button class="sec" id="btnDoorMode">Đặt chế độ</button>
+          <label style="margin-left:12px">Trạm xà phòng:</label>
+          <button class="sec" id="btnPrime">Mồi bơm 5 giây</button>
         </div>
       </div>
       <div class="row">
@@ -426,19 +446,26 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   state:['Trạng thái ô tắm',''], present:['Có người',''], liters:['Nước đã tính','L'], target_l:['Cần đạt','L'], progress:['Tiến độ','%'],
   flow_lpm:['Lưu lượng','L/phút'], nopres_l:['Nước khi không có người','L'], total_l:['Tổng nước lượt này','L'], fails:['Lần không đạt',''], passes:['Lần đạt',''],
   // demo shower-button (đơn vị giây giữ nút)
-  card:['Người tắm',''], flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'] };
-const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT' };
+  card:['Người tắm',''], flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'],
+  // bộ trung tâm S3 (demo 07): ô tắm o<N>_, trạm xà phòng xp<N>_, cửa d<N>_
+  room:['Phòng',''], queued_events:['Sự kiện chờ gửi Hub',''], soap_waived:['Đang miễn kiểm tra xà phòng',''], water_l:['Nước đã tính','L'],
+  online:['Kết nối',''], soap:['Đã phun xà phòng',''], group:['Nhóm (cửa)',''], level_low:['Bình xà phòng sắp hết',''], sprays:['Số lượt phun',''],
+  mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''] };
+const PREFIX_VI = { o: 'Ô', xp: 'Trạm XP', d: 'Cửa' };
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader'];
+const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối', cho_nguoi:'Chờ người đứng vào', dang_phun:'Đang phun' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
-  const label = k => { if (LABELS[k]) return [k, ...LABELS[k]]; const m = /^o(\d+)_(.+)$/.exec(k);
-    return m && LABELS[m[2]] ? [m[2], 'Ô ' + m[1] + ' · ' + LABELS[m[2]][0], LABELS[m[2]][1]] : null; };
-  const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : (base === 'present' || base === 'flowing') ? (v ? 'CÓ' : 'KHÔNG')
-    : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—') : v;
+  const label = k => { if (LABELS[k]) return [k, ...LABELS[k]]; const m = /^(o|xp|d)(\d+)_(.+)$/.exec(k);
+    return m && LABELS[m[3]] ? [m[3], PREFIX_VI[m[1]] + ' ' + m[2] + ' · ' + LABELS[m[3]][0], LABELS[m[3]][1]] : null; };
+  const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : BOOL_KEYS.includes(base) ? (v ? 'CÓ' : 'KHÔNG')
+    : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—')
+    : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
   fillShowerCfg(d.cfg);
   const keys = Object.keys(d).filter(k => k !== 'cfg');
   const order = Object.keys(LABELS);
-  const known = keys.filter(k => !/^o\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
-    .concat(keys.filter(k => /^o\d+_/.test(k) && label(k)))
+  const known = keys.filter(k => !/^(o|xp|d)\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
+    .concat(keys.filter(k => /^(o|xp|d)\d+_/.test(k) && label(k)))
     .map(k => { const [base, n, u] = label(k);
       return `<div class="stat"><small>${esc(n)}</small><b>${esc(fmtV(base, d[k]))}</b> ${u}</div>`; });
   // Dữ liệu riêng do firmware demo gửi lên (vd: aps, best_ssid, best_rssi)
@@ -485,12 +512,18 @@ let cfgDirty = false;
 document.querySelectorAll('[data-cfg]').forEach(i => i.oninput = () => { cfgDirty = true; $('showerCfgMsg').textContent = 'Chưa lưu'; });
 function fillShowerCfg(c) {
   $('showerCfg').style.display = c ? '' : 'none';
+  // chỉ hiện các mốc mà firmware đang chạy hỗ trợ (demo 05: giây, bộ trung tâm S3: lít + xà phòng + cửa)
+  document.querySelectorAll('[data-cfg]').forEach(i => i.parentElement.hidden = !c || c[i.dataset.cfg] === undefined);
+  const gw = !!(c && c.doors !== undefined);
+  $('gwCtl').hidden = !gw;
+  $('doorNo').hidden = !gw || c.doors < 2;
   if (!c || cfgDirty) return;
   document.querySelectorAll('[data-cfg]').forEach(i => { if (c[i.dataset.cfg] !== undefined && document.activeElement !== i) i.value = c[i.dataset.cfg]; });
 }
 $('btnShowerCfg').onclick = () => {
   const p = {};
   for (const i of document.querySelectorAll('[data-cfg]')) {
+    if (i.parentElement.hidden) continue;
     const v = parseFloat(i.value);
     if (!(v >= +i.min && v <= +i.max)) return alert(i.parentElement.textContent.trim() + ': ' + i.min + '–' + i.max);
     p[i.dataset.cfg] = v;
@@ -501,8 +534,13 @@ $('btnShowerCfg').onclick = () => {
 $('btnDoor').onclick = () => {
   const uid = $('doorUid').value.replace(/[^0-9a-f]/gi, '').toUpperCase();
   if (uid.length < 4) return alert('Nhập mã thẻ (hex), vd 04A1B2C3');
-  cmd('shower_door', { uid });
+  cmd('shower_door', $('doorNo').hidden ? { uid } : { uid, door: parseInt($('doorNo').value) });
 };
+const doorArg = () => $('doorNo').hidden ? {} : { door: parseInt($('doorNo').value) };
+$('btnDoorOpen').onclick = () => cmd('door_open', doorArg());
+$('btnDoorMode').onclick = () => cmd('door_mode', { ...doorArg(), mode: $('doorMode').value });
+$('btnPrime').onclick = () => cmd('soap_prime', { station: 0, s: 5 });
+for (let i = 1; i <= 30; i++) $('showerStall').add(new Option(String(i), i));
 $('btnShowerReset').onclick = () => cmd('shower_reset', { stall: parseInt($('showerStall').value) });
 
 function connectWs() {
@@ -538,6 +576,7 @@ function connectWs() {
 /* ---------- Lượt tắm (thẻ RFID) ---------- */
 let peopleByUid = {}, shPeople = [], shTaps = [], pfEditing = null;
 const RESULT_VI = { dat: 'Đạt', khong_dat: 'Không đạt', chua_dat: 'Chưa đạt' };
+const SOAP_VI = { ok: 'đã phun', none: 'chưa phun', waived: 'miễn', unknown: 'không rõ' };
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 function shQuery() {
   const p = new URLSearchParams();
@@ -555,12 +594,12 @@ async function loadShowerData() {
   $('shRows').innerHTML = rows.map(r => `<tr><td>${fmt(r.started_at)}</td><td>${fmt(r.ended_at)}</td>
     <td>${esc(r.person_name || (r.card_uid ? 'Thẻ chưa đăng ký' : 'Không quẹt thẻ'))}</td><td class="muted">${esc(r.card_uid || '')}</td>
     <td>${esc(r.device_name || r.device_id)}</td><td>${esc(r.stall)}</td><td class="res-${esc(r.result)}">${esc(RESULT_VI[r.result] || r.result)}</td>
-    <td>${esc(r.water_s)}/${esc(r.target_s)}</td><td>${esc(r.fails)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Chưa có lượt tắm nào</td></tr>';
+    <td>${r.water_l != null ? esc(r.water_l) + '/' + esc(r.target_l) + ' L' : esc(r.water_s) + '/' + esc(r.target_s)}${r.soap ? ' · 🧴 ' + esc(SOAP_VI[r.soap] || r.soap) : ''}</td><td>${esc(r.fails)}</td></tr>`).join('') || '<tr><td colspan="9" class="muted">Chưa có lượt tắm nào</td></tr>';
   $('shSum').innerHTML = sum.map(r => `<tr><td>${esc(r.person)}</td><td>${r.sessions}</td><td class="res-dat">${r.passed}</td><td>${r.fails || 0}</td><td>${fmt(r.last_at)}</td></tr>`).join('')
     || '<tr><td colspan="5" class="muted">Không có dữ liệu trong khoảng ngày đã chọn</td></tr>';
 }
 function renderTaps() {
-  $('shTaps').innerHTML = shTaps.map(t => `<tr><td>${fmt(t.ts)}</td><td>${esc(t.device_id)}</td><td>${esc(t.stall)}</td><td>${esc(t.uid)}</td>
+  $('shTaps').innerHTML = shTaps.map(t => `<tr><td>${fmt(t.ts)}</td><td>${esc(t.device_id)}</td><td>${t.stall ? esc(t.stall) : 'Cửa'}</td><td>${esc(t.uid)}</td>
     <td>${esc(peopleByUid[t.uid] || '')}${peopleByUid[t.uid] ? '' : '<span class="err">chưa đăng ký</span>'}</td>
     <td>${peopleByUid[t.uid] ? '' : `<button class="sm" data-assign="${esc(t.uid)}">Gán tên</button>`}</td></tr>`).join('')
     || '<tr><td colspan="6" class="muted">Chưa có thẻ nào được quẹt từ khi server khởi động</td></tr>';

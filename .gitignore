@@ -10,3 +10,4 @@ node_modules/
 .pio/
 build/
 secrets.h
+firmware/tools/voice_gw/
