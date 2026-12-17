@@ -5,12 +5,15 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { WebSocketServer } = require('ws');
 const { Pool, types } = require('pg');
+const webpush = require('web-push');
 types.setTypeParser(20, (v) => parseInt(v, 10)); // BIGSERIAL -> số (firmware cần id dạng số)
 
 const PORT = 3000;
 const DEVICE_TOKEN = process.env.DEVICE_TOKEN || '';
 const COOKIE = 'hub_session';
 const SESSION_HOURS = 12;
+const REMEMBER_DAYS = 30;          // app PWA trên điện thoại: "Ghi nhớ đăng nhập"
+const NOTIFY_KINDS = ['stall_fail', 'session', 'door'];
 const ROLES = ['admin', 'operator', 'viewer'];
 
 let JWT_SECRET = process.env.JWT_SECRET || '';
@@ -19,7 +22,9 @@ if (JWT_SECRET.length < 16) {
   console.warn('[!] JWT_SECRET chưa đặt (hoặc quá ngắn): dùng khóa ngẫu nhiên, phiên đăng nhập sẽ mất khi restart.');
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+// Múi giờ của phiên DB theo TZ của container (mặc định Asia/Ho_Chi_Minh): "hôm nay" và lọc theo ngày tính theo giờ Việt Nam
+const pool = new Pool({ connectionString: process.env.DATABASE_URL,
+  options: /^[A-Za-z_\/+-]+$/.test(process.env.TZ || '') ? `-c timezone=${process.env.TZ}` : undefined });
 const app = express();
 app.set('trust proxy', true); // backend chỉ nhận request qua nginx
 app.use(express.json({ limit: '20kb' }));
@@ -49,14 +54,20 @@ async function userFromToken(token) {
   const r = await pool.query('SELECT id, username, role, active, token_version FROM users WHERE id=$1', [p.uid]);
   const u = r.rows[0];
   if (!u || !u.active || u.token_version !== p.tv) return null;
-  if (u.role === 'admin') u.devices = null; // null = toàn quyền mọi thiết bị
+  if (u.role === 'admin') { u.devices = null; u.sites = null; } // null = toàn quyền
   else {
-    const d = await pool.query('SELECT device_id FROM user_devices WHERE user_id=$1', [u.id]);
+    // Thiết bị được xem = thiết bị gán riêng + mọi thiết bị nằm trong các site được phân quyền
+    const d = await pool.query(`
+      SELECT device_id FROM user_devices WHERE user_id=$1
+      UNION SELECT d.id FROM user_sites us JOIN rooms r ON r.site_id = us.site_id JOIN devices d ON d.room_id = r.id WHERE us.user_id=$1`, [u.id]);
     u.devices = new Set(d.rows.map(x => x.device_id));
+    const s = await pool.query('SELECT site_id FROM user_sites WHERE user_id=$1', [u.id]);
+    u.sites = new Set(s.rows.map(x => x.site_id));
   }
   return u;
 }
 const canSee = (u, dev) => u.devices === null || u.devices.has(dev);
+const canSeeSite = (u, site) => u.sites === null || u.sites.has(site);
 
 const auth = (...roles) => wrap(async (req, res, next) => {
   const u = await userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
@@ -65,9 +76,10 @@ const auth = (...roles) => wrap(async (req, res, next) => {
   req.user = u; next();
 });
 
-function setSession(req, res, u) {
-  const token = jwt.sign({ uid: u.id, tv: u.token_version }, JWT_SECRET, { expiresIn: SESSION_HOURS + 'h' });
-  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: SESSION_HOURS * 3600e3, path: '/' });
+function setSession(req, res, u, remember = false) {
+  const hours = remember ? REMEMBER_DAYS * 24 : SESSION_HOURS;
+  const token = jwt.sign({ uid: u.id, tv: u.token_version }, JWT_SECRET, { expiresIn: hours + 'h' });
+  res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: req.secure, maxAge: hours * 3600e3, path: '/' });
 }
 
 // Chặn dò mật khẩu: 5 lần sai -> khóa 5 phút (theo IP + tên đăng nhập)
@@ -87,6 +99,8 @@ const broadcast = (obj, deviceId) => {
   }
 };
 const kickUser = (uid) => { for (const c of uiClients) if (c.user.id === uid) c.close(4001, 'reauth'); };
+// Phân quyền theo site thay đổi (gán thiết bị/phòng/site): cập nhật lại quyền của các kết nối trình duyệt đang mở
+const refreshUiPerms = () => { for (const c of uiClients) userFromToken(c.token).then(u => { if (u) c.user = u; else c.close(4001, 'reauth'); }).catch(() => {}); };
 
 // ---------- Gửi lệnh xuống ESP32 ----------
 async function deliver(row) {
@@ -119,8 +133,9 @@ const COMMANDS = {
   // demo shower-control
   shower_target: (p) => typeof p.liters === 'number' && p.liters >= 1 && p.liters <= 500 ? { liters: Math.round(p.liters * 10) / 10 } : null,
   shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 7) ? { stall: p.stall } : null,
+  shower_door:   (p) => typeof p.uid === 'string' && /^[0-9A-Fa-f]{4,20}$/.test(p.uid) ? { uid: p.uid.toUpperCase() } : null,  // mô phỏng quẹt thẻ cửa sạch
   shower_config: (p) => {   // mốc thời gian ô tắm (giây); gửi mục nào thì đổi mục đó
-    const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120] };
+    const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200] };
     const out = {};
     for (const [k, [lo, hi]] of Object.entries(LIM)) {
       if (p[k] === undefined) continue;
@@ -135,7 +150,7 @@ const COMMANDS = {
 app.get('/api/health', (_, res) => res.json({ ok: true }));
 
 app.post('/api/auth/login', wrap(async (req, res) => {
-  const { username = '', password = '' } = req.body || {};
+  const { username = '', password = '', remember = false } = req.body || {};
   const key = req.ip + '|' + String(username).toLowerCase();
   const f = fails.get(key);
   if (f && f.until > Date.now()) {
@@ -154,8 +169,8 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   }
   fails.delete(key);
   await pool.query('UPDATE users SET last_login=now() WHERE id=$1', [u.id]);
-  setSession(req, res, u);
-  audit(u.username, 'login', null, req.ip);
+  setSession(req, res, u, remember === true);
+  audit(u.username, 'login', remember === true ? 'ghi nhớ 30 ngày' : null, req.ip);
   res.json({ id: u.id, username: u.username, role: u.role });
 }));
 
@@ -164,10 +179,11 @@ app.post('/api/auth/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/auth/me', auth(), (req, res) => {
+app.get('/api/auth/me', auth(), wrap(async (req, res) => {
   const { id, username, role } = req.user;
-  res.json({ id, username, role });
-});
+  const k = await pool.query('SELECT notify_kinds FROM users WHERE id=$1', [id]);
+  res.json({ id, username, role, notify_kinds: k.rows[0].notify_kinds });
+}));
 
 app.post('/api/auth/password', auth(), wrap(async (req, res) => {
   const { old: oldPass, new: newPass } = req.body || {};
@@ -188,7 +204,7 @@ app.post('/api/auth/password', auth(), wrap(async (req, res) => {
 app.get('/api/devices', auth(), wrap(async (req, res) => {
   const u = req.user;
   const r = await pool.query(`
-    SELECT d.id, d.name, d.info, d.last_seen,
+    SELECT d.id, d.name, d.info, d.last_seen, d.room_id,
       (SELECT data FROM telemetry t WHERE t.device_id = d.id ORDER BY ts DESC LIMIT 1) AS last_data
     FROM devices d
     WHERE ($1::text[] IS NULL OR d.id = ANY($1))
@@ -227,6 +243,12 @@ app.post('/api/command', auth('admin', 'operator'), wrap(async (req, res) => {
 // ---------- API: quản trị (chỉ admin) ----------
 const admin = auth('admin');
 
+async function setUserSites(client, uid, list) {
+  await client.query('DELETE FROM user_sites WHERE user_id=$1', [uid]);
+  const ids = [...new Set(list.map(Number).filter(Number.isInteger))].slice(0, 500);
+  if (ids.length) await client.query('INSERT INTO user_sites(user_id, site_id) SELECT $1, id FROM sites WHERE id = ANY($2)', [uid, ids]);
+}
+
 async function setUserDevices(client, uid, list) {
   await client.query('DELETE FROM user_devices WHERE user_id=$1', [uid]);
   for (const d of [...new Set(list)].slice(0, 500)) {
@@ -238,18 +260,19 @@ async function setUserDevices(client, uid, list) {
 app.get('/api/admin/users', admin, wrap(async (_, res) => {
   const r = await pool.query(`
     SELECT u.id, u.username, u.role, u.active, u.created_at, u.last_login,
-      COALESCE(array_agg(ud.device_id) FILTER (WHERE ud.device_id IS NOT NULL), '{}') AS devices
-    FROM users u LEFT JOIN user_devices ud ON ud.user_id = u.id
+      COALESCE(array_agg(DISTINCT ud.device_id) FILTER (WHERE ud.device_id IS NOT NULL), '{}') AS devices,
+      COALESCE(array_agg(DISTINCT us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS sites
+    FROM users u LEFT JOIN user_devices ud ON ud.user_id = u.id LEFT JOIN user_sites us ON us.user_id = u.id
     GROUP BY u.id ORDER BY u.id`);
   res.json(r.rows);
 }));
 
 app.post('/api/admin/users', admin, wrap(async (req, res) => {
-  const { username, password, role, devices: devs = [] } = req.body || {};
+  const { username, password, role, devices: devs = [], sites: sts = [] } = req.body || {};
   if (!nameOk(username)) return res.status(400).json({ error: 'Tên đăng nhập 3-32 ký tự: chữ, số, _ . -' });
   if (!passOk(password)) return res.status(400).json({ error: 'Mật khẩu phải từ 8 đến 128 ký tự' });
   if (!ROLES.includes(role)) return res.status(400).json({ error: 'Vai trò không hợp lệ' });
-  if (!Array.isArray(devs)) return res.status(400).json({ error: 'Danh sách thiết bị không hợp lệ' });
+  if (!Array.isArray(devs) || !Array.isArray(sts)) return res.status(400).json({ error: 'Danh sách thiết bị / site không hợp lệ' });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -257,7 +280,7 @@ app.post('/api/admin/users', admin, wrap(async (req, res) => {
     if (ex.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Tên đăng nhập đã tồn tại' }); }
     const r = await client.query('INSERT INTO users(username, password_hash, role) VALUES($1,$2,$3) RETURNING id',
       [username, await bcrypt.hash(password, 10), role]);
-    if (role !== 'admin') await setUserDevices(client, r.rows[0].id, devs);
+    if (role !== 'admin') { await setUserDevices(client, r.rows[0].id, devs); await setUserSites(client, r.rows[0].id, sts); }
     await client.query('COMMIT');
     audit(req.user.username, 'user_create', `${username} (${role})`, req.ip);
     res.json({ ok: true, id: r.rows[0].id });
@@ -273,10 +296,11 @@ app.patch('/api/admin/users/:id', admin, wrap(async (req, res) => {
   const id = parseInt(req.params.id);
   const t = (await pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0];
   if (!t) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
-  const { role = t.role, active = t.active, password, devices: devs } = req.body || {};
+  const { role = t.role, active = t.active, password, devices: devs, sites: sts } = req.body || {};
   if (!ROLES.includes(role) || typeof active !== 'boolean') return res.status(400).json({ error: 'Dữ liệu không hợp lệ' });
   if (password !== undefined && password !== '' && !passOk(password)) return res.status(400).json({ error: 'Mật khẩu phải từ 8 đến 128 ký tự' });
   if (devs !== undefined && !Array.isArray(devs)) return res.status(400).json({ error: 'Danh sách thiết bị không hợp lệ' });
+  if (sts !== undefined && !Array.isArray(sts)) return res.status(400).json({ error: 'Danh sách site không hợp lệ' });
   const losesAdmin = t.role === 'admin' && t.active && (role !== 'admin' || !active);
   if (losesAdmin) {
     if (id === req.user.id) return res.status(400).json({ error: 'Không thể tự hạ quyền hoặc khóa chính mình' });
@@ -289,10 +313,11 @@ app.patch('/api/admin/users/:id', admin, wrap(async (req, res) => {
     if (password) await client.query('UPDATE users SET password_hash=$2, token_version=token_version+1 WHERE id=$1',
       [id, await bcrypt.hash(password, 10)]);
     if (devs !== undefined) await setUserDevices(client, id, role === 'admin' ? [] : devs);
+    if (sts !== undefined) await setUserSites(client, id, role === 'admin' ? [] : sts);
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   kickUser(id);
-  audit(req.user.username, 'user_update', `${t.username}: role=${role} active=${active}${password ? ' +đổi mật khẩu' : ''}${devs ? ' +gán thiết bị' : ''}`, req.ip);
+  audit(req.user.username, 'user_update', `${t.username}: role=${role} active=${active}${password ? ' +đổi mật khẩu' : ''}${devs ? ' +gán thiết bị' : ''}${sts ? ' +gán site' : ''}`, req.ip);
   res.json({ ok: true });
 }));
 
@@ -310,10 +335,22 @@ app.delete('/api/admin/users/:id', admin, wrap(async (req, res) => {
 }));
 
 app.patch('/api/admin/devices/:id', admin, wrap(async (req, res) => {
-  const name = String((req.body || {}).name || '').trim().slice(0, 64);
-  const r = await pool.query('UPDATE devices SET name=$2 WHERE id=$1', [req.params.id, name || null]);
-  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy thiết bị' });
-  audit(req.user.username, 'device_rename', `${req.params.id} -> ${name}`, req.ip);
+  const b = req.body || {};
+  const ex = (await pool.query('SELECT * FROM devices WHERE id=$1', [req.params.id])).rows[0];
+  if (!ex) return res.status(404).json({ error: 'Không tìm thấy thiết bị' });
+  if (b.name !== undefined) {
+    const name = String(b.name || '').trim().slice(0, 64);
+    await pool.query('UPDATE devices SET name=$2 WHERE id=$1', [req.params.id, name || null]);
+    audit(req.user.username, 'device_rename', `${req.params.id} -> ${name}`, req.ip);
+  }
+  if (b.room_id !== undefined) {   // gán thiết bị (bộ trung tâm phòng tắm) vào phòng; null = bỏ gán
+    const room = b.room_id === null ? null : parseInt(b.room_id);
+    if (room !== null && !(await pool.query('SELECT 1 FROM rooms WHERE id=$1', [room])).rowCount)
+      return res.status(400).json({ error: 'Phòng tắm không tồn tại' });
+    await pool.query('UPDATE devices SET room_id=$2 WHERE id=$1', [req.params.id, room]);
+    audit(req.user.username, 'device_room', `${req.params.id} -> phòng ${room ?? '(bỏ gán)'}`, req.ip);
+    refreshUiPerms();
+  }
   res.json({ ok: true });
 }));
 
@@ -342,11 +379,188 @@ app.get('/api/admin/audit', admin, wrap(async (req, res) => {
   res.json((await pool.query('SELECT * FROM audit_log ORDER BY id DESC LIMIT $1', [limit])).rows);
 }));
 
+// ---------- Site → khu → phòng tắm ----------
+// Một site (trại, cơ sở) có nhiều phòng tắm; mỗi phòng thuộc một khu (vd "Khu nái", "Khu cách ly").
+// Mỗi phòng tắm có một bộ trung tâm (thiết bị Hub) gửi dữ liệu các ô tắm của phòng đó.
+const txt = (v, max) => String(v ?? '').trim().slice(0, max);
+
+app.get('/api/sites', auth(), wrap(async (req, res) => {
+  const u = req.user;
+  const siteF = u.sites === null ? null : [...u.sites];
+  const devF = u.devices === null ? null : [...u.devices];
+  const sites = (await pool.query('SELECT * FROM sites WHERE ($1::int[] IS NULL OR id = ANY($1)) ORDER BY name', [siteF])).rows;
+  const rooms = (await pool.query('SELECT * FROM rooms WHERE site_id = ANY($1) ORDER BY area, name', [sites.map(s => s.id)])).rows;
+  // Thiết bị trong phòng + số liệu hôm nay (lượt, đạt, vi phạm)
+  const devs = (await pool.query(`
+    SELECT d.id, d.name, d.room_id, d.last_seen,
+      (SELECT data FROM telemetry t WHERE t.device_id = d.id ORDER BY ts DESC LIMIT 1) AS last_data,
+      (SELECT json_build_object('sessions', count(*), 'passed', count(*) FILTER (WHERE result='dat'), 'fails', COALESCE(sum(fails),0))
+         FROM shower_sessions s WHERE s.device_id = d.id AND s.ended_at >= current_date) AS today
+    FROM devices d WHERE d.room_id = ANY($1) AND ($2::text[] IS NULL OR d.id = ANY($2)) ORDER BY d.id`,
+    [rooms.map(r => r.id), devF])).rows.map(d => ({ ...d, online: devices.has(d.id) }));
+  for (const r of rooms) r.devices = devs.filter(d => d.room_id === r.id);
+  for (const s of sites) s.rooms = rooms.filter(r => r.site_id === s.id);
+  res.json(sites);
+}));
+
+app.post('/api/admin/sites', admin, wrap(async (req, res) => {
+  const name = txt(req.body?.name, 80);
+  if (!name) return res.status(400).json({ error: 'Chưa nhập tên site' });
+  const r = await pool.query('INSERT INTO sites(name, address, note) VALUES($1,$2,$3) RETURNING *',
+    [name, txt(req.body.address, 200) || null, txt(req.body.note, 200) || null]);
+  audit(req.user.username, 'site_create', name, req.ip);
+  res.json(r.rows[0]);
+}));
+app.patch('/api/admin/sites/:id', admin, wrap(async (req, res) => {
+  const name = txt(req.body?.name, 80);
+  if (!name) return res.status(400).json({ error: 'Chưa nhập tên site' });
+  const r = await pool.query('UPDATE sites SET name=$2, address=$3, note=$4 WHERE id=$1 RETURNING *',
+    [parseInt(req.params.id), name, txt(req.body.address, 200) || null, txt(req.body.note, 200) || null]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy site' });
+  audit(req.user.username, 'site_update', name, req.ip);
+  res.json(r.rows[0]);
+}));
+app.delete('/api/admin/sites/:id', admin, wrap(async (req, res) => {
+  // Xóa site: xóa các phòng của site, thiết bị trong phòng trở thành "chưa gán" (không mất dữ liệu)
+  const r = await pool.query('DELETE FROM sites WHERE id=$1 RETURNING name', [parseInt(req.params.id)]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy site' });
+  audit(req.user.username, 'site_delete', r.rows[0].name, req.ip);
+  refreshUiPerms();
+  res.json({ ok: true });
+}));
+
+const roomBody = (b) => ({ area: txt(b.area, 80) || 'Chung', name: txt(b.name, 80), note: txt(b.note, 200) || null });
+app.post('/api/admin/rooms', admin, wrap(async (req, res) => {
+  const b = roomBody(req.body || {}), site = parseInt(req.body?.site_id);
+  if (!b.name) return res.status(400).json({ error: 'Chưa nhập tên phòng tắm' });
+  if (!(await pool.query('SELECT 1 FROM sites WHERE id=$1', [site])).rowCount) return res.status(400).json({ error: 'Site không tồn tại' });
+  const r = await pool.query('INSERT INTO rooms(site_id, area, name, note) VALUES($1,$2,$3,$4) RETURNING *', [site, b.area, b.name, b.note]);
+  audit(req.user.username, 'room_create', `${b.area} / ${b.name} (site ${site})`, req.ip);
+  res.json(r.rows[0]);
+}));
+app.patch('/api/admin/rooms/:id', admin, wrap(async (req, res) => {
+  const b = roomBody(req.body || {});
+  if (!b.name) return res.status(400).json({ error: 'Chưa nhập tên phòng tắm' });
+  const r = await pool.query('UPDATE rooms SET area=$2, name=$3, note=$4 WHERE id=$1 RETURNING *', [parseInt(req.params.id), b.area, b.name, b.note]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy phòng tắm' });
+  audit(req.user.username, 'room_update', `${b.area} / ${b.name}`, req.ip);
+  res.json(r.rows[0]);
+}));
+app.delete('/api/admin/rooms/:id', admin, wrap(async (req, res) => {
+  const r = await pool.query('DELETE FROM rooms WHERE id=$1 RETURNING area, name', [parseInt(req.params.id)]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Không tìm thấy phòng tắm' });
+  audit(req.user.username, 'room_delete', `${r.rows[0].area} / ${r.rows[0].name}`, req.ip);
+  refreshUiPerms();
+  res.json({ ok: true });
+}));
+
+// ---------- Thông báo (lưu DB + realtime + Web Push tới app PWA) ----------
+let vapid = null;   // { publicKey, privateKey }
+async function initPush() {
+  let pub = process.env.VAPID_PUBLIC_KEY, priv = process.env.VAPID_PRIVATE_KEY;
+  if (!pub || !priv) {   // tự sinh một lần, lưu DB để khóa không đổi khi restart
+    const r = await pool.query("SELECT value FROM settings WHERE key='vapid'");
+    if (r.rowCount) ({ publicKey: pub, privateKey: priv } = r.rows[0].value);
+    else {
+      ({ publicKey: pub, privateKey: priv } = webpush.generateVAPIDKeys());
+      await pool.query("INSERT INTO settings(key, value) VALUES('vapid', $1)", [{ publicKey: pub, privateKey: priv }]);
+    }
+  }
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@example.com', pub, priv);
+  vapid = { publicKey: pub, privateKey: priv };
+}
+
+async function devicePlace(devId) {
+  const r = await pool.query(`
+    SELECT d.name AS device_name, r.id AS room_id, r.name AS room_name, r.area, s.id AS site_id, s.name AS site_name
+    FROM devices d LEFT JOIN rooms r ON r.id = d.room_id LEFT JOIN sites s ON s.id = r.site_id WHERE d.id=$1`, [devId]);
+  const p = r.rows[0] || {};
+  p.label = p.room_name ? `${p.site_name} · ${p.area} · ${p.room_name}` : (p.device_name || devId);
+  return p;
+}
+
+async function notify(devId, kind, title, body, data = {}) {
+  const pl = await devicePlace(devId);
+  const n = (await pool.query(`INSERT INTO notifications(device_id, site_id, room_id, kind, title, body, data)
+    VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [devId, pl.site_id || null, pl.room_id || null, kind, title, body, data])).rows[0];
+  n.place = pl.label;
+  broadcast({ type: 'notification', ...n }, devId);
+  // Người nhận: tài khoản đang hoạt động, bật loại thông báo này, có quyền xem thiết bị (admin / gán thiết bị / gán site)
+  const subs = await pool.query(`
+    SELECT ps.id, ps.endpoint, ps.p256dh, ps.auth FROM push_subs ps JOIN users u ON u.id = ps.user_id
+    WHERE u.active AND $2 = ANY(u.notify_kinds) AND (u.role = 'admin'
+      OR EXISTS (SELECT 1 FROM user_devices ud WHERE ud.user_id = u.id AND ud.device_id = $1)
+      OR EXISTS (SELECT 1 FROM user_sites us JOIN rooms r ON r.site_id = us.site_id JOIN devices d ON d.room_id = r.id
+                 WHERE us.user_id = u.id AND d.id = $1))`, [devId, kind]);
+  const payload = JSON.stringify({ id: n.id, kind, title, body: `${pl.label}\n${body}`, url: '/app.html#thong-bao' });
+  await Promise.all(subs.rows.map(sub => sendPush(sub, payload)));
+  return n;
+}
+
+async function sendPush(sub, payload) {
+  if (!vapid) return;
+  try {
+    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, payload,
+      { TTL: 3600, urgency: 'high' });
+  } catch (e) {
+    if (e.statusCode === 404 || e.statusCode === 410) await pool.query('DELETE FROM push_subs WHERE id=$1', [sub.id]);  // máy đã hủy đăng ký
+    else console.error('[push]', e.statusCode || '', e.body || e.message);
+  }
+}
+
+app.get('/api/notifications', auth(), wrap(async (req, res) => {
+  const u = req.user, v = [], w = [];
+  if (u.devices !== null) { v.push([...u.devices]); w.push(`n.device_id = ANY($${v.length})`); }
+  if (req.query.site) { v.push(parseInt(req.query.site)); w.push(`n.site_id = $${v.length}`); }
+  if (NOTIFY_KINDS.includes(req.query.kind)) { v.push(req.query.kind); w.push(`n.kind = $${v.length}`); }
+  if (parseInt(req.query.before)) { v.push(parseInt(req.query.before)); w.push(`n.id < $${v.length}`); }
+  v.push(Math.min(parseInt(req.query.limit) || 50, 200));
+  const r = await pool.query(`
+    SELECT n.*, CASE WHEN r.id IS NULL THEN COALESCE(d.name, n.device_id) ELSE s.name || ' · ' || r.area || ' · ' || r.name END AS place
+    FROM notifications n LEFT JOIN rooms r ON r.id = n.room_id LEFT JOIN sites s ON s.id = n.site_id LEFT JOIN devices d ON d.id = n.device_id
+    ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY n.id DESC LIMIT $${v.length}`, v);
+  res.json(r.rows);
+}));
+
+app.get('/api/push/key', auth(), (req, res) => res.json({ publicKey: vapid && vapid.publicKey }));
+
+app.post('/api/push/subscribe', auth(), wrap(async (req, res) => {
+  const s = req.body?.subscription || {};
+  const endpoint = String(s.endpoint || ''), p256dh = String(s.keys?.p256dh || ''), a = String(s.keys?.auth || '');
+  if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !a || p256dh.length > 200 || a.length > 100)
+    return res.status(400).json({ error: 'Đăng ký thông báo không hợp lệ' });
+  await pool.query(`INSERT INTO push_subs(user_id, endpoint, p256dh, auth, ua) VALUES($1,$2,$3,$4,$5)
+    ON CONFLICT (endpoint) DO UPDATE SET user_id=$1, p256dh=$3, auth=$4, ua=$5`,
+    [req.user.id, endpoint, p256dh, a, txt(req.headers['user-agent'], 200)]);
+  audit(req.user.username, 'push_subscribe', txt(req.headers['user-agent'], 80), req.ip);
+  res.json({ ok: true });
+}));
+
+app.post('/api/push/unsubscribe', auth(), wrap(async (req, res) => {
+  await pool.query('DELETE FROM push_subs WHERE endpoint=$1 AND user_id=$2', [String(req.body?.endpoint || ''), req.user.id]);
+  res.json({ ok: true });
+}));
+
+app.post('/api/push/test', auth(), wrap(async (req, res) => {
+  const subs = await pool.query('SELECT * FROM push_subs WHERE user_id=$1', [req.user.id]);
+  const payload = JSON.stringify({ kind: 'test', title: 'Thông báo thử', body: 'App Hub Tắm đã nhận được thông báo.', url: '/app.html#thong-bao' });
+  await Promise.all(subs.rows.map(s => sendPush(s, payload)));
+  res.json({ ok: true, devices: subs.rowCount });
+}));
+
+app.put('/api/me/notify', auth(), wrap(async (req, res) => {
+  const kinds = Array.isArray(req.body?.kinds) ? [...new Set(req.body.kinds.filter(k => NOTIFY_KINDS.includes(k)))] : null;
+  if (!kinds) return res.status(400).json({ error: 'Danh sách loại thông báo không hợp lệ' });
+  await pool.query('UPDATE users SET notify_kinds=$2 WHERE id=$1', [req.user.id, kinds]);
+  res.json({ ok: true, kinds });
+}));
+
 // ---------- Demo tắm: người dùng thẻ RFID + lượt tắm ----------
 const UID_RE = /^[0-9A-F]{4,20}$/;
 const RESULTS = ['dat', 'khong_dat', 'chua_dat'];
 const recentTaps = [];   // thẻ vừa quẹt (giữ trong RAM, 50 lần gần nhất) để đăng ký thẻ mới
 const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+const r1 = (v) => Math.round((v || 0) * 10) / 10;
 
 async function personByUid(uid) {
   if (!uid) return null;
@@ -376,15 +590,67 @@ async function handleDeviceEvent(ws, devId, m) {
        num(m.water_s, 0, 1e6) ? m.water_s : 0, num(m.target_s, 0, 1e6) ? m.target_s : 0,
        int(m.fails, 0, 10000) ? m.fails : 0, ago, dur]);
     ws.send(JSON.stringify({ type: 'event_ack', sid }));   // kể cả khi trùng: thiết bị bỏ khỏi hàng đợi
-    if (r.rowCount) broadcast({ type: 'shower_session', ...r.rows[0] }, devId);
+    if (r.rowCount) {
+      const row = r.rows[0];
+      broadcast({ type: 'shower_session', ...row }, devId);
+      const who = row.person_name || (uid ? 'Thẻ ' + uid : 'Người tắm chưa quẹt thẻ');
+      await notify(devId, 'session', `Ô ${row.stall}: hoàn thành lượt tắm – ${RESULT_VI[row.result]}`,
+        `${who} · nước ${r1(row.water_s)}/${r1(row.target_s)}${row.fails ? ` · ${row.fails} lần vi phạm` : ''}`,
+        { stall: row.stall, result: row.result, uid: uid || null, session_id: row.id });
+    }
+  } else if (m.kind === 'stall_fail') {
+    // Ô tắm vừa chuyển sang KHÔNG ĐẠT (xả nước khi không có người)
+    if (!int(m.stall, 1, 64)) return;
+    const p = await personByUid(uid);
+    const who = p ? p.name : uid ? 'Thẻ ' + uid : 'Chưa quẹt thẻ';
+    await notify(devId, 'stall_fail', `Ô ${m.stall}: tắm KHÔNG ĐẠT`,
+      `${who} · xả nước khi không có người${num(m.nopres_s, 0, 3600) ? ` (${r1(m.nopres_s)} s)` : ''}, yêu cầu tắm lại`,
+      { stall: m.stall, uid: uid || null });
+  } else if (m.kind === 'door') {
+    // Quẹt thẻ ở cửa vào khu sạch: được mở (có lượt đạt) hoặc bị từ chối
+    const eid = String(m.eid || '').slice(0, 40);
+    if (!eid || typeof m.allowed !== 'boolean') return;
+    const door = ['sach', 'vao'].includes(m.door) ? m.door : 'sach';
+    const p = await personByUid(uid);
+    const r = await pool.query(`
+      INSERT INTO door_events(device_id, eid, door, card_uid, person_name, allowed, reason, ts)
+      VALUES($1,$2,$3,$4,$5,$6,$7, now() - make_interval(secs => $8::float8))
+      ON CONFLICT (device_id, eid) DO NOTHING RETURNING *`,
+      [devId, eid, door, uid || null, p ? p.name : null, m.allowed, txt(m.reason, 120) || null,
+       num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0]);
+    ws.send(JSON.stringify({ type: 'event_ack', eid }));
+    if (r.rowCount) {
+      const who = p ? p.name : uid ? 'Thẻ ' + uid : 'Không rõ thẻ';
+      broadcast({ type: 'door_event', ...r.rows[0] }, devId);
+      await notify(devId, 'door', m.allowed ? `Vào khu sạch: ${who}` : `Từ chối vào khu sạch: ${who}`,
+        m.allowed ? 'Đã có lượt tắm đạt, cửa đã mở' : (txt(m.reason, 120) || 'Chưa có lượt tắm đạt'),
+        { allowed: m.allowed, uid: uid || null, door });
+    }
   }
 }
+
+app.get('/api/shower/doors', auth(), wrap(async (req, res) => {
+  const u = req.user, v = [], w = [];
+  if (u.devices !== null) { v.push([...u.devices]); w.push(`e.device_id = ANY($${v.length})`); }
+  if (parseInt(req.query.site)) { v.push(parseInt(req.query.site)); w.push(`r.site_id = $${v.length}`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.from || '')) { v.push(req.query.from); w.push(`e.ts >= $${v.length}::date`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(req.query.to || '')) { v.push(req.query.to); w.push(`e.ts < $${v.length}::date + interval '1 day'`); }
+  v.push(Math.min(parseInt(req.query.limit) || 100, 1000));
+  const r = await pool.query(`
+    SELECT e.*, COALESCE(e.person_name, p.name) AS person_name,
+      CASE WHEN r.id IS NULL THEN COALESCE(d.name, e.device_id) ELSE s.name || ' · ' || r.area || ' · ' || r.name END AS place
+    FROM door_events e LEFT JOIN shower_people p ON p.card_uid = e.card_uid LEFT JOIN devices d ON d.id = e.device_id
+      LEFT JOIN rooms r ON r.id = d.room_id LEFT JOIN sites s ON s.id = r.site_id
+    ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY e.ts DESC LIMIT $${v.length}`, v);
+  res.json(r.rows);
+}));
 
 async function listSessions(req, limit) {
   const q = req.query, w = [], v = [];
   const add = (cond, ...vals) => { let c = cond; for (const val of vals) { v.push(val); c = c.replace('?', '$' + v.length); } w.push(c); };
   if (req.user.devices !== null) add('s.device_id = ANY(?)', [...req.user.devices]);
   if (q.device) add('s.device_id = ?', String(q.device));
+  if (parseInt(q.site)) add('r.site_id = ?', parseInt(q.site));
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.from || '')) add('s.ended_at >= ?::date', q.from);
   if (/^\d{4}-\d{2}-\d{2}$/.test(q.to || '')) add("s.ended_at < ?::date + interval '1 day'", q.to);
   if (RESULTS.includes(q.result)) add('s.result = ?', q.result);
@@ -392,8 +658,10 @@ async function listSessions(req, limit) {
   v.push(limit);
   const r = await pool.query(`
     SELECT s.id, s.device_id, d.name AS device_name, s.stall, s.card_uid, COALESCE(s.person_name, p.name) AS person_name,
-           s.result, s.water_s, s.target_s, s.fails, s.started_at, s.ended_at
+           s.result, s.water_s, s.target_s, s.fails, s.started_at, s.ended_at,
+           CASE WHEN r.id IS NULL THEN COALESCE(d.name, s.device_id) ELSE st.name || ' · ' || r.area || ' · ' || r.name END AS place
     FROM shower_sessions s LEFT JOIN shower_people p ON p.card_uid = s.card_uid LEFT JOIN devices d ON d.id = s.device_id
+      LEFT JOIN rooms r ON r.id = d.room_id LEFT JOIN sites st ON st.id = r.site_id
     ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY s.ended_at DESC LIMIT $${v.length}`, v);
   return r.rows;
 }
@@ -407,9 +675,9 @@ app.get('/api/shower/sessions.csv', auth(), wrap(async (req, res) => {
   const rows = await listSessions(req, 50000);
   const cell = (x) => { const t = x === null || x === undefined ? '' : String(x); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const fmtT = (t) => t ? new Date(t).toLocaleString('vi-VN', { timeZone: process.env.TZ_REPORT || 'Asia/Ho_Chi_Minh' }) : '';
-  const lines = [['Thời gian vào', 'Thời gian ra', 'Người tắm', 'Mã thẻ', 'Thiết bị', 'Ô', 'Kết quả', 'Nước đã tính', 'Mức cần đạt', 'Số lần vi phạm']]
+  const lines = [['Thời gian vào', 'Thời gian ra', 'Người tắm', 'Mã thẻ', 'Phòng tắm', 'Ô', 'Kết quả', 'Nước đã tính', 'Mức cần đạt', 'Số lần vi phạm']]
     .concat(rows.map(r => [fmtT(r.started_at), fmtT(r.ended_at), r.person_name || (r.card_uid ? 'Thẻ chưa đăng ký' : 'Không quẹt thẻ'),
-      r.card_uid || '', r.device_name || r.device_id, r.stall, RESULT_VI[r.result] || r.result, r.water_s, r.target_s, r.fails]));
+      r.card_uid || '', r.place, r.stall, RESULT_VI[r.result] || r.result, r.water_s, r.target_s, r.fails]));
   res.set('Content-Type', 'text/csv; charset=utf-8');
   res.set('Content-Disposition', `attachment; filename="luot-tam-${new Date().toISOString().slice(0, 10)}.csv"`);
   res.send('\ufeff' + lines.map(l => l.map(cell).join(',')).join('\r\n'));   // BOM để Excel đọc đúng tiếng Việt
@@ -501,7 +769,8 @@ server.on('upgrade', async (req, socket, head) => {
       if (origin) { try { if (new URL(origin).host !== req.headers.host) return reject(socket, 403, 'Forbidden'); } catch { return reject(socket, 403, 'Forbidden'); } }
       const u = await userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
       if (!u) return reject(socket, 401, 'Unauthorized');
-      wssUi.handleUpgrade(req, socket, head, (ws) => { ws.user = u; wssUi.emit('connection', ws); });
+      const token = parseCookies(req.headers.cookie)[COOKIE];
+      wssUi.handleUpgrade(req, socket, head, (ws) => { ws.user = u; ws.token = token; wssUi.emit('connection', ws); });
     } else socket.destroy();
   } catch (e) { console.error('[upgrade]', e.message); socket.destroy(); }
 });
@@ -621,6 +890,63 @@ async function migrate() {
     );
     CREATE INDEX IF NOT EXISTS idx_shower_sessions_ended ON shower_sessions(ended_at DESC);
     CREATE INDEX IF NOT EXISTS idx_shower_sessions_card ON shower_sessions(card_uid);
+    CREATE TABLE IF NOT EXISTS sites (
+      id         SERIAL PRIMARY KEY,
+      name       TEXT NOT NULL,
+      address    TEXT,
+      note       TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS rooms (
+      id         SERIAL PRIMARY KEY,
+      site_id    INT  NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      area       TEXT NOT NULL DEFAULT 'Chung',
+      name       TEXT NOT NULL,
+      note       TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE devices ADD COLUMN IF NOT EXISTS room_id INT REFERENCES rooms(id) ON DELETE SET NULL;
+    CREATE TABLE IF NOT EXISTS user_sites (
+      user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      site_id INT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, site_id)
+    );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_kinds TEXT[] NOT NULL DEFAULT '{stall_fail,session,door}';
+    CREATE TABLE IF NOT EXISTS notifications (
+      id        BIGSERIAL PRIMARY KEY,
+      ts        TIMESTAMPTZ NOT NULL DEFAULT now(),
+      device_id TEXT,
+      site_id   INT,
+      room_id   INT,
+      kind      TEXT NOT NULL,
+      title     TEXT NOT NULL,
+      body      TEXT,
+      data      JSONB NOT NULL DEFAULT '{}'::jsonb
+    );
+    CREATE INDEX IF NOT EXISTS idx_notifications_dev ON notifications(device_id, id DESC);
+    CREATE TABLE IF NOT EXISTS push_subs (
+      id         SERIAL PRIMARY KEY,
+      user_id    INT  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      endpoint   TEXT NOT NULL UNIQUE,
+      p256dh     TEXT NOT NULL,
+      auth       TEXT NOT NULL,
+      ua         TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE TABLE IF NOT EXISTS door_events (
+      id          BIGSERIAL PRIMARY KEY,
+      device_id   TEXT NOT NULL,
+      eid         TEXT NOT NULL,
+      door        TEXT NOT NULL DEFAULT 'sach',
+      card_uid    TEXT,
+      person_name TEXT,
+      allowed     BOOLEAN NOT NULL,
+      reason      TEXT,
+      ts          TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (device_id, eid)
+    );
+    CREATE INDEX IF NOT EXISTS idx_door_events_ts ON door_events(ts DESC);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value JSONB NOT NULL);
   `);
   const n = (await pool.query('SELECT count(*)::int AS n FROM users')).rows[0].n;
   if (n === 0) {
@@ -636,6 +962,7 @@ async function migrate() {
     console.log('==============================================');
   }
   await pool.query("DELETE FROM audit_log WHERE ts < now() - interval '180 days'");
+  await pool.query("DELETE FROM notifications WHERE ts < now() - interval '90 days'");
 }
 
 (async () => {
@@ -644,5 +971,6 @@ async function migrate() {
     catch { console.log('Đợi database...'); await new Promise(r => setTimeout(r, 2000)); }
   }
   await migrate();
+  await initPush().catch(e => console.error('[push] không khởi tạo được Web Push:', e.message));
   server.listen(PORT, () => console.log(`Backend chạy ở cổng ${PORT}`));
 })().catch(e => { console.error(e); process.exit(1); });

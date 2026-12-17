@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hub Tắm</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#2563eb">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Tắm">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e3e7ee; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; --warn:#d97706;
+          --ok-bg:#e8f7ee; --err-bg:#fdecec; --run-bg:#e8effd; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161d; --card:#1b212b; --text:#e7ebf2; --muted:#93a0b3; --line:#2a3340; --accent:#60a5fa; --ok:#4ade80; --err:#f87171; --warn:#fbbf24;
+            --ok-bg:#163223; --err-bg:#3a1c1c; --run-bg:#1a2a45; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+  [hidden] { display:none !important }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,sans-serif }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line);
+           padding:calc(env(safe-area-inset-top) + 10px) 14px 10px; display:flex; gap:10px; align-items:center }
+  header h1 { font-size:18px; margin:0; flex:1 }
+  main { padding:12px 12px calc(env(safe-area-inset-bottom) + 76px); max-width:720px; margin:0 auto }
+  nav { position:fixed; bottom:0; left:0; right:0; z-index:5; background:var(--card); border-top:1px solid var(--line);
+        display:flex; padding-bottom:env(safe-area-inset-bottom) }
+  nav button { flex:1; background:none; border:0; color:var(--muted); padding:8px 0 6px; font:inherit; font-size:12px; position:relative }
+  nav button b { display:block; font-size:20px; line-height:1.2; font-weight:normal }
+  nav button.on { color:var(--accent) }
+  .badge { position:absolute; top:4px; left:calc(50% + 6px); background:var(--err); color:#fff; border-radius:9px; font-size:11px; padding:0 5px; min-width:18px }
+  select, input, button.btn { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text) }
+  button.btn { background:var(--accent); color:#fff; border:0; cursor:pointer }
+  button.btn.sec { background:transparent; color:var(--text); border:1px solid var(--line) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px }
+  .card h2 { font-size:16px; margin:0 0 6px }
+  .card h3 { font-size:14px; margin:10px 0 6px; color:var(--muted); font-weight:600 }
+  .muted { color:var(--muted); font-size:13px }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+  .sp { margin-left:auto }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--err); display:inline-block }
+  .dot.on { background:var(--ok) }
+  .stalls { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; margin-top:8px }
+  .stall { border:1px solid var(--line); border-radius:10px; padding:7px 8px; font-size:12px; min-height:62px }
+  .stall b { font-size:14px; display:block }
+  .stall.dang_tam { background:var(--run-bg); border-color:var(--accent) }
+  .stall.dat { background:var(--ok-bg); border-color:var(--ok) }
+  .stall.khong_dat { background:var(--err-bg); border-color:var(--err) }
+  .kpis { display:flex; gap:14px; font-size:13px; margin-top:6px }
+  .kpis span b { font-size:15px }
+  .item { display:flex; gap:10px; padding:10px 0; border-bottom:1px solid var(--line) }
+  .item:last-child { border-bottom:0 }
+  .ico { width:34px; height:34px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center; font-size:16px; color:#fff }
+  .ico.stall_fail, .ico.deny { background:var(--err) } .ico.session { background:var(--accent) } .ico.door, .ico.ok { background:var(--ok) } .ico.test { background:var(--muted) }
+  .item .t { font-weight:600 } .item .b { font-size:13px; white-space:pre-line }
+  .item.new .t::after { content:" •"; color:var(--err) }
+  .seg { display:flex; border:1px solid var(--line); border-radius:9px; overflow:hidden; margin-bottom:10px }
+  .seg button { flex:1; background:none; border:0; padding:8px; font:inherit; color:var(--muted) }
+  .seg button.on { background:var(--accent); color:#fff }
+  .res-dat { color:var(--ok); font-weight:600 } .res-khong_dat { color:var(--err); font-weight:600 } .res-chua_dat { color:var(--muted); font-weight:600 }
+  .login { max-width:360px; margin:12vh auto 0; padding:0 16px }
+  .login input { width:100%; margin-bottom:10px }
+  .err { color:var(--err); font-size:13px }
+  .toast { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); z-index:9; background:var(--card); border:1px solid var(--line);
+           border-left:4px solid var(--accent); border-radius:10px; padding:10px 12px; box-shadow:0 6px 24px rgba(0,0,0,.18); max-width:560px; margin:0 auto }
+  .toast.stall_fail { border-left-color:var(--err) } .toast.door { border-left-color:var(--ok) }
+  label.sw { display:flex; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line) }
+  label.sw:last-child { border-bottom:0 }
+  label.sw input { width:20px; height:20px }
+  .empty { text-align:center; color:var(--muted); padding:24px 0 }
+</style>
+</head>
+<body>
+
+<div id="loginView" class="login" hidden>
+  <div style="text-align:center;margin-bottom:18px"><img src="/icons/icon-192.png" alt="" width="72" height="72" style="border-radius:16px"><h1 style="margin:8px 0 0;font-size:22px">Hub Tắm</h1>
+    <div class="muted">Giám sát nhà tắm và khu sạch</div></div>
+  <form id="loginForm">
+    <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" autocapitalize="none" required>
+    <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+    <label class="row muted" style="margin-bottom:12px"><input type="checkbox" id="lr" checked style="width:auto"> Ghi nhớ đăng nhập 30 ngày</label>
+    <button class="btn" style="width:100%">Đăng nhập</button>
+    <div class="err" id="loginErr" style="margin-top:8px"></div>
+  </form>
+</div>
+
+<div id="appView" hidden>
+  <header>
+    <h1 id="hTitle">Tổng quan</h1>
+    <span class="dot" id="wsDot" title="Kết nối realtime"></span>
+    <select id="siteSel" style="max-width:48%"></select>
+  </header>
+  <main>
+    <!-- Tổng quan: site → khu → phòng tắm → ô -->
+    <section id="pgHome"></section>
+
+    <!-- Thông báo -->
+    <section id="pgNoti" hidden>
+      <div class="seg" id="notiKind">
+        <button data-k="" class="on">Tất cả</button><button data-k="stall_fail">Không đạt</button><button data-k="session">Lượt tắm</button><button data-k="door">Khu sạch</button>
+      </div>
+      <div class="card" id="notiList"></div>
+      <button class="btn sec" id="notiMore" style="width:100%" hidden>Xem thêm</button>
+    </section>
+
+    <!-- Lịch sử hôm nay -->
+    <section id="pgLog" hidden>
+      <div class="seg" id="logSeg"><button data-v="sess" class="on">Lượt tắm</button><button data-v="door">Vào khu sạch</button></div>
+      <div class="row" style="margin-bottom:10px"><input type="date" id="logDay" style="flex:1"><select id="logRes"><option value="">Mọi kết quả</option><option value="dat">Đạt</option><option value="khong_dat">Không đạt</option><option value="chua_dat">Chưa đạt</option></select></div>
+      <div class="card" id="logList"></div>
+    </section>
+
+    <!-- Cài đặt -->
+    <section id="pgSet" hidden>
+      <div class="card">
+        <h2>Thông báo trên điện thoại</h2>
+        <div class="muted" id="pushState">Đang kiểm tra…</div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="pushOn">Bật thông báo</button><button class="btn sec" id="pushOff" hidden>Tắt trên máy này</button><button class="btn sec" id="pushTest" hidden>Gửi thử</button></div>
+        <div class="muted" id="iosHint" style="margin-top:10px" hidden>iPhone/iPad: mở trang này bằng Safari, bấm nút Chia sẻ → <b>Thêm vào MH chính</b>, rồi mở app Hub Tắm từ màn hình chính và bấm "Bật thông báo" (cần iOS 16.4 trở lên).</div>
+      </div>
+      <div class="card">
+        <h2>Nhận thông báo về</h2>
+        <label class="sw"><input type="checkbox" data-kind="stall_fail"> <span><b>Ô tắm không đạt</b><br><span class="muted">Xả nước khi không có người trong ô</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="session"> <span><b>Lượt tắm hoàn thành</b><br><span class="muted">Kết thúc lượt: đạt / không đạt / chưa đủ nước</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="door"> <span><b>Quẹt thẻ vào khu sạch</b><br><span class="muted">Được mở cửa hoặc bị từ chối</span></span></label>
+        <div class="muted" style="margin-top:6px">Chỉ nhận thông báo của các site bạn được phân quyền.</div>
+      </div>
+      <div class="card">
+        <h2>Tài khoản</h2>
+        <div class="row"><span id="meName"></span><span class="muted" id="meRole"></span>
+          <a class="sp" id="adminLink" href="/" hidden>Trang quản trị</a></div>
+        <div class="row" style="margin-top:10px"><button class="btn sec" id="logout">Đăng xuất</button></div>
+      </div>
+      <div class="card" id="installCard" hidden>
+        <h2>Cài app</h2>
+        <div class="muted">Thêm Hub Tắm vào màn hình chính để mở nhanh như một ứng dụng.</div>
+        <button class="btn" id="installBtn" style="margin-top:8px">Cài đặt</button>
+      </div>
+    </section>
+  </main>
+  <nav>
+    <button data-pg="home" class="on"><b>🏠</b>Tổng quan</button>
+    <button data-pg="noti"><b>🔔</b>Thông báo<span class="badge" id="notiBadge" hidden></span></button>
+    <button data-pg="log"><b>🚿</b>Lịch sử</button>
+    <button data-pg="set"><b>⚙️</b>Cài đặt</button>
+  </nav>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const tm = t => t ? new Date(t).toLocaleString('vi-VN', { hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit' }) : '';
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT' };
+const RES = { dat:'Đạt', khong_dat:'Không đạt', chua_dat:'Chưa đạt' };
+const KIND_ICO = { stall_fail:'✕', session:'🚿', door:'🚪', test:'🔔' };
+const PAGES = { home:'Tổng quan', noti:'Thông báo', log:'Lịch sử', set:'Cài đặt' };
+
+let me = null, sites = [], people = {}, notis = [], ws = null, page = 'home', notiKind = '', logView = 'sess';
+const lastRead = () => parseInt(localStorage.getItem('hubtam_read') || '0');
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  if (r.status === 401 && path !== '/api/auth/login') { showLogin(); throw new Error('Phiên đăng nhập đã hết hạn'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+
+/* ---------- Đăng nhập ---------- */
+function showLogin() { $('appView').hidden = true; $('loginView').hidden = false; if (ws) { ws.onclose = null; ws.close(); ws = null; } }
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginErr').textContent = '';
+  try {
+    await api('/api/auth/login', 'POST', { username: $('lu').value.trim(), password: $('lp').value, remember: $('lr').checked });
+    $('lp').value = ''; start();
+  } catch (err) { $('loginErr').textContent = err.message; }
+};
+$('logout').onclick = async () => { await api('/api/auth/logout', 'POST').catch(() => {}); showLogin(); };
+
+async function start() {
+  try { me = await api('/api/auth/me'); } catch { return showLogin(); }
+  $('loginView').hidden = true; $('appView').hidden = false;
+  $('meName').textContent = me.username;
+  $('meRole').textContent = { admin:'Quản trị viên', operator:'Điều khiển', viewer:'Chỉ xem' }[me.role] || me.role;
+  $('adminLink').hidden = me.role !== 'admin';
+  document.querySelectorAll('[data-kind]').forEach(c => c.checked = me.notify_kinds.includes(c.dataset.kind));
+  $('logDay').value = today();
+  await Promise.all([loadSites(), loadPeople()]);
+  await loadNotis();
+  connectWs();
+  go((location.hash === '#thong-bao') ? 'noti' : page);
+  pushStatus();
+}
+
+/* ---------- Điều hướng ---------- */
+function go(p) {
+  page = p;
+  for (const k of Object.keys(PAGES)) $('pg' + k[0].toUpperCase() + k.slice(1)).hidden = k !== p;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.pg === p));
+  $('hTitle').textContent = PAGES[p];
+  if (p === 'noti') { renderNotis(); markRead(); }
+  if (p === 'log') loadLog();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.pg));
+window.addEventListener('hashchange', () => { if (location.hash === '#thong-bao') { loadNotis().then(() => go('noti')); } });
+
+/* ---------- Site ---------- */
+const siteId = () => parseInt($('siteSel').value) || 0;
+async function loadSites() {
+  sites = await api('/api/sites');
+  const saved = localStorage.getItem('hubtam_site') || '';
+  $('siteSel').innerHTML = `<option value="">Tất cả site</option>` + sites.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  $('siteSel').value = sites.some(s => String(s.id) === saved) ? saved : '';
+  renderHome();
+}
+$('siteSel').onchange = () => { localStorage.setItem('hubtam_site', $('siteSel').value); renderHome(); loadNotis(); if (page === 'log') loadLog(); };
+async function loadPeople() { try { (await api('/api/shower/people')).forEach(p => people[p.card_uid] = p.name); } catch {} }
+
+function stallsOf(d) {
+  const t = d.last_data || {}, out = [];
+  for (const k of Object.keys(t)) { const m = /^o(\d+)_state$/.exec(k); if (m) out.push(+m[1]); }
+  return out.sort((a, b) => a - b).map(n => {
+    const g = k => t['o' + n + '_' + k];
+    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: g('water_s'), card: g('card') };
+  });
+}
+function renderHome() {
+  const list = sites.filter(s => !siteId() || s.id === siteId());
+  if (!list.length) {
+    $('pgHome').innerHTML = `<div class="card empty">${sites.length ? 'Không có site được chọn.' : 'Bạn chưa được phân quyền site nào.<br>Hãy nhờ quản trị viên thêm site cho tài khoản này.'}</div>`;
+    return;
+  }
+  $('pgHome').innerHTML = list.map(s => {
+    const areas = [...new Set(s.rooms.map(r => r.area))];
+    return `<div class="card"><h2>${esc(s.name)}</h2>${s.address ? `<div class="muted">${esc(s.address)}</div>` : ''}
+      ${areas.map(a => `<h3>${esc(a)}</h3>` + s.rooms.filter(r => r.area === a).map(roomHtml).join('')).join('') || '<div class="muted">Chưa có phòng tắm.</div>'}</div>`;
+  }).join('');
+}
+function roomHtml(r) {
+  const devs = r.devices;
+  const on = devs.some(d => d.online);
+  const today = devs.reduce((a, d) => { const t = d.today || {}; a.s += +t.sessions || 0; a.p += +t.passed || 0; a.f += +t.fails || 0; return a; }, { s: 0, p: 0, f: 0 });
+  const target = devs.map(d => d.last_data && d.last_data.target_s).find(v => v != null);
+  const stalls = devs.flatMap(stallsOf);
+  return `<div style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px">
+    <div class="row"><b>${esc(r.name)}</b><span class="dot ${on ? 'on' : ''}"></span><span class="muted">${devs.length ? (on ? 'đang kết nối' : 'mất kết nối') : 'chưa gán thiết bị'}</span>
+      ${target != null ? `<span class="muted sp">mức đạt ${esc(target)} s</span>` : ''}</div>
+    <div class="kpis"><span>Hôm nay: <b>${today.s}</b> lượt</span><span style="color:var(--ok)">Đạt <b>${today.p}</b></span><span style="color:var(--err)">Vi phạm <b>${today.f}</b></span></div>
+    ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b>${esc(STATE[st.state] || st.state || '—')}
+      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + ' s' : ''}</span></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+/* ---------- Thông báo ---------- */
+async function loadNotis(before) {
+  const q = new URLSearchParams({ limit: 50 });
+  if (siteId()) q.set('site', siteId());
+  if (notiKind) q.set('kind', notiKind);
+  if (before) q.set('before', before);
+  const rows = await api('/api/notifications?' + q);
+  notis = before ? notis.concat(rows) : rows;
+  $('notiMore').hidden = rows.length < 50;
+  renderNotis(); updateBadge();
+}
+function notiHtml(n, read) {
+  const ok = n.kind === 'door' && n.data && n.data.allowed === false ? 'deny' : n.kind;
+  return `<div class="item ${n.id > read ? 'new' : ''}"><div class="ico ${esc(ok)}">${n.kind === 'door' ? (ok === 'deny' ? '⛔' : '🚪') : KIND_ICO[n.kind] || '🔔'}</div>
+    <div style="flex:1;min-width:0"><div class="t">${esc(n.title)}</div><div class="muted">${esc(n.place || '')} · ${tm(n.ts)}</div><div class="b">${esc(n.body || '')}</div></div></div>`;
+}
+function renderNotis() {
+  const read = lastRead();
+  $('notiList').innerHTML = notis.map(n => notiHtml(n, read)).join('') || '<div class="empty">Chưa có thông báo.</div>';
+}
+function updateBadge() {
+  const c = notis.filter(n => n.id > lastRead()).length;
+  $('notiBadge').hidden = !c || page === 'noti'; $('notiBadge').textContent = c > 99 ? '99+' : c;
+  if (navigator.setAppBadge) (c && page !== 'noti' ? navigator.setAppBadge(c) : navigator.clearAppBadge()).catch(() => {});
+}
+function markRead() { const m = Math.max(0, ...notis.map(n => +n.id)); if (m > lastRead()) localStorage.setItem('hubtam_read', m); updateBadge(); }
+$('notiKind').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  notiKind = b.dataset.k; $('notiKind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); loadNotis(); };
+$('notiMore').onclick = () => loadNotis(notis.length ? notis[notis.length - 1].id : undefined);
+
+/* ---------- Lịch sử ---------- */
+async function loadLog() {
+  const q = new URLSearchParams({ from: $('logDay').value || today(), to: $('logDay').value || today(), limit: 300 });
+  if (siteId()) q.set('site', siteId());
+  $('logRes').hidden = logView !== 'sess';
+  try {
+    if (logView === 'sess') {
+      if ($('logRes').value) q.set('result', $('logRes').value);
+      const rows = await api('/api/shower/sessions?' + q);
+      $('logList').innerHTML = rows.map(r => `<div class="item"><div class="ico ${r.result === 'dat' ? 'ok' : r.result === 'khong_dat' ? 'deny' : 'test'}">${r.result === 'dat' ? '✓' : r.result === 'khong_dat' ? '✕' : '…'}</div>
+        <div style="flex:1"><div class="t">${esc(r.person_name || (r.card_uid ? 'Thẻ ' + r.card_uid : 'Không quẹt thẻ'))} · Ô ${r.stall}</div>
+        <div class="muted">${esc(r.place)} · ${tm(r.started_at)} → ${tm(r.ended_at).slice(0, 5)}</div>
+        <div class="b"><span class="res-${esc(r.result)}">${RES[r.result] || esc(r.result)}</span> · nước ${esc(r.water_s)}/${esc(r.target_s)}${r.fails ? ` · ${r.fails} lần vi phạm` : ''}</div></div></div>`).join('')
+        || '<div class="empty">Không có lượt tắm trong ngày này.</div>';
+    } else {
+      const rows = await api('/api/shower/doors?' + q);
+      $('logList').innerHTML = rows.map(r => `<div class="item"><div class="ico ${r.allowed ? 'ok' : 'deny'}">${r.allowed ? '🚪' : '⛔'}</div>
+        <div style="flex:1"><div class="t">${esc(r.person_name || (r.card_uid ? 'Thẻ ' + r.card_uid : 'Không rõ thẻ'))}</div>
+        <div class="muted">${esc(r.place)} · ${tm(r.ts)}</div><div class="b">${r.allowed ? '<span class="res-dat">Được vào khu sạch</span>' : '<span class="res-khong_dat">Bị từ chối</span>' + (r.reason ? ' · ' + esc(r.reason) : '')}</div></div></div>`).join('')
+        || '<div class="empty">Chưa có lượt quẹt thẻ cửa khu sạch trong ngày này.</div>';
+    }
+  } catch (e) { $('logList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$('logSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  logView = b.dataset.v; $('logSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); loadLog(); };
+$('logDay').onchange = loadLog; $('logRes').onchange = loadLog;
+
+/* ---------- Realtime ---------- */
+let refreshT = null;
+const refreshSitesSoon = () => { clearTimeout(refreshT); refreshT = setTimeout(() => loadSites().catch(() => {}), 1500); };
+function connectWs() {
+  if (ws) return;
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/ui');
+  ws.onopen = () => $('wsDot').classList.add('on');
+  ws.onclose = () => { $('wsDot').classList.remove('on'); ws = null; if (!$('appView').hidden) setTimeout(connectWs, 3000); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'telemetry') {
+      for (const s of sites) for (const r of s.rooms) for (const d of r.devices) if (d.id === m.device_id) { d.last_data = m.data; d.online = true; }
+      if (page === 'home') renderHome();
+    } else if (m.type === 'device_status') {
+      for (const s of sites) for (const r of s.rooms) for (const d of r.devices) if (d.id === m.device_id) d.online = m.online;
+      if (page === 'home') renderHome();
+    } else if (m.type === 'notification') {
+      if ((!siteId() || m.site_id === siteId()) && (!notiKind || m.kind === notiKind)) { notis.unshift(m); if (page === 'noti') { renderNotis(); markRead(); } }
+      updateBadge(); toast(m);
+    } else if (m.type === 'shower_session' || m.type === 'door_event') {
+      refreshSitesSoon(); if (page === 'log') loadLog();
+    }
+  };
+}
+let toastT = null;
+function toast(n) {
+  const t = $('toast'); t.className = 'toast ' + n.kind; t.hidden = false;
+  t.innerHTML = `<b>${esc(n.title)}</b><div class="muted">${esc(n.place || '')}</div><div style="font-size:13px">${esc(n.body || '')}</div>`;
+  t.onclick = () => { t.hidden = true; go('noti'); };
+  clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 6000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { loadSites().catch(() => {}); loadNotis().catch(() => {}); if (!ws) connectWs(); } });
+
+/* ---------- Thông báo đẩy (Web Push) ---------- */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let swReg = null;
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; pushStatus(); }).catch(e => console.warn('sw', e));
+
+function b64ToU8(s) { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function currentSub() { return swReg && swReg.pushManager ? swReg.pushManager.getSubscription() : null; }
+async function pushStatus() {
+  const st = $('pushState'), on = $('pushOn'), off = $('pushOff'), test = $('pushTest');
+  $('iosHint').hidden = !(isIOS && !standalone);
+  const show = (msg, a, b) => { st.textContent = msg; on.hidden = !a; off.hidden = test.hidden = !b; };
+  if (!window.isSecureContext) return show('Thông báo đẩy cần truy cập Hub qua HTTPS (tên miền + Caddy). Trên mạng LAN http:// app vẫn xem được nhưng không nhận thông báo khi đóng app.', false, false);
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return show(isIOS && !standalone ? 'Hãy thêm app vào màn hình chính trước (hướng dẫn bên dưới).' : 'Trình duyệt này không hỗ trợ thông báo đẩy.', false, false);
+  if (!swReg) return show('Đang chuẩn bị…', false, false);
+  if (Notification.permission === 'denied') return show('Bạn đã chặn thông báo cho app này. Mở Cài đặt của điện thoại để cho phép lại.', false, false);
+  const sub = await currentSub();
+  show(sub ? 'Đã bật: máy này sẽ nhận thông báo kể cả khi app đang đóng.' : 'Chưa bật trên máy này.', !sub, !!sub);
+}
+$('pushOn').onclick = async () => {
+  try {
+    if (await Notification.requestPermission() !== 'granted') return pushStatus();
+    const { publicKey } = await api('/api/push/key');
+    if (!publicKey) throw new Error('Máy chủ chưa cấu hình Web Push');
+    const sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+    await api('/api/push/subscribe', 'POST', { subscription: sub.toJSON() });
+  } catch (e) { alert('Không bật được thông báo: ' + e.message); }
+  pushStatus();
+};
+$('pushOff').onclick = async () => {
+  const sub = await currentSub();
+  if (sub) { await api('/api/push/unsubscribe', 'POST', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+  pushStatus();
+};
+$('pushTest').onclick = async () => { try { const r = await api('/api/push/test', 'POST'); if (!r.devices) alert('Chưa có máy nào đăng ký.'); } catch (e) { alert(e.message); } };
+document.querySelectorAll('[data-kind]').forEach(c => c.onchange = async () => {
+  const kinds = [...document.querySelectorAll('[data-kind]:checked')].map(x => x.dataset.kind);
+  try { await api('/api/me/notify', 'PUT', { kinds }); me.notify_kinds = kinds; } catch (e) { alert(e.message); c.checked = !c.checked; }
+});
+
+// Nút "Cài đặt" (Android/Chrome); iPhone dùng Chia sẻ → Thêm vào MH chính
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installCard').hidden = false; });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installCard').hidden = true; };
+
+start();
+</script>
+</body>
+</html>

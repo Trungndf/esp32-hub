@@ -12,12 +12,39 @@ Web server Docker Compose kết nối 2 chiều với ESP32-S3 N16R8.
    - Nếu để trống `ADMIN_PASSWORD`, mật khẩu tạm được in ra log lần khởi động đầu: `docker compose logs backend`.
    - Tài khoản admin chỉ được tạo khi bảng `users` còn trống. Đang chạy bản cũ thì cứ `docker compose up -d --build`, bảng mới tự được thêm, dữ liệu cũ giữ nguyên.
 
+## Site, khu và phòng tắm
+Quản trị → **Site, khu và phòng tắm**:
+1. Thêm site (vd "Trại 1", có địa chỉ).
+2. Trong mỗi site thêm phòng tắm, mỗi phòng thuộc một **khu** (vd "Khu nái / Phòng tắm 1", "Khu cách ly / Phòng tắm 2"). Số site, khu, phòng không giới hạn.
+3. Ở bảng **Thiết bị**, chọn phòng tắm cho từng bộ trung tâm (thiết bị Hub của phòng). Các ô tắm, lượt tắm, lượt quẹt thẻ cửa khu sạch của thiết bị sẽ thuộc phòng đó.
+4. Sửa người dùng → tick **Site được xem**.
+
+Xóa site/phòng không xóa thiết bị hay lượt tắm, chỉ bỏ gán phòng.
+
+## App điện thoại (PWA) và thông báo
+Mở `https://<tên-miền>/app.html` (nút **📱 App** ở góc trang Hub):
+- **Tổng quan:** chọn site, xem từng khu → phòng tắm → ô (đang tắm, đạt, không đạt, ai đang ở ô), số lượt / đạt / vi phạm hôm nay.
+- **Thông báo:** ô tắm **không đạt**, **lượt tắm hoàn thành** (đạt / không đạt / chưa đủ nước), **quẹt thẻ vào khu sạch** (được mở / bị từ chối). Chỉ gửi cho người có quyền xem site đó (và admin).
+- **Lịch sử:** lượt tắm và lượt vào khu sạch theo ngày.
+- **Cài đặt:** bật thông báo trên máy này, chọn loại thông báo muốn nhận, gửi thử.
+
+Cài lên điện thoại:
+- **Android (Chrome):** mở app.html → menu ⋮ → *Cài đặt ứng dụng* (hoặc nút Cài đặt trong tab Cài đặt).
+- **iPhone (iOS 16.4+):** mở bằng Safari → nút Chia sẻ → *Thêm vào MH chính* → mở app từ màn hình chính → Cài đặt → *Bật thông báo*.
+
+Lưu ý:
+- **Thông báo đẩy cần HTTPS** (tên miền + Caddy). Qua `http://<IP-LAN>` app vẫn xem được và nhận thông báo khi đang mở, nhưng không nhận khi đóng app.
+- Khóa Web Push (VAPID) tự sinh lần đầu và lưu trong DB; đặt `VAPID_SUBJECT=mailto:<email của bạn>` trong `.env`.
+- Đăng nhập trên app có tùy chọn ghi nhớ 30 ngày. Thông báo cũ hơn 90 ngày tự xóa.
+
 ## Phân quyền
 | Vai trò | Xem dữ liệu | Gửi lệnh | Quản trị (người dùng, thiết bị, nhật ký) |
 |---|---|---|---|
 | Quản trị viên (`admin`) | Mọi thiết bị | Có | Có |
-| Điều khiển (`operator`) | Thiết bị được gán | Có | Không |
-| Chỉ xem (`viewer`) | Thiết bị được gán | Không | Không |
+| Điều khiển (`operator`) | Site và thiết bị được gán | Có | Không |
+| Chỉ xem (`viewer`) | Site và thiết bị được gán | Không | Không |
+
+- **Theo site:** gán site cho người dùng (Quản trị → Sửa người dùng → Site được xem) thì người đó thấy mọi phòng tắm, thiết bị, lượt tắm, lượt vào khu sạch của site và nhận thông báo của site trên app. Vẫn gán được thiết bị riêng lẻ như trước.
 
 - Thiết bị mới kết nối chỉ admin thấy, cho đến khi được gán cho người dùng (Quản trị → Sửa người dùng).
 - Khóa, đổi vai trò, đổi mật khẩu hoặc đổi thiết bị được gán sẽ có hiệu lực ngay (buộc kết nối realtime của người đó đăng nhập lại).
@@ -114,6 +141,7 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 - **Công tắc radar:** nhấn nhả, không giữ trạng thái: đang nhấn = có người, nhả = không có người (đổi `RADAR_BTN_TOGGLE true` nếu muốn mỗi lần nhấn đổi trạng thái).
 - **Công tắc lưu lượng:** giữ = nước đang chảy; **số giây giữ = lượng nước**. Chỉ tính khi ô đó đang có người.
 - Mặc định cần đạt 10 giây; giữ công tắc nước quá 2 giây khi không có người → loa đọc "Ô tắm số N. Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Đạt → "Ô tắm số N. Bạn đã tắm đạt yêu cầu". Nhiều ô cùng lúc thì loa đọc lần lượt. Không nước, không người 30 giây → ô kết thúc lượt.
+- **Thông báo:** ô chuyển KHÔNG ĐẠT, hết lượt và quẹt thẻ cửa khu sạch được gửi về Hub để báo lên app. Cửa khu sạch ở bản demo được **mô phỏng**: lệnh Serial `cua <uid>` hoặc ô "Mô phỏng quẹt thẻ cửa khu sạch" trên trang Hub. Thẻ có lượt ĐẠT trong 15 phút (cài được) và chưa dùng thì được mở (loa "đã nhận thẻ"), ngược lại bị từ chối (loa "tắm chưa đạt"). Bản thật: bộ trung tâm S3 điều khiển chốt cửa (sơ đồ `so_do_s3_trung_tam_cua`).
 - **Cài đặt mốc trên trang Hub** (tab Thiết bị → "Cài đặt mốc ô tắm", hiện khi chọn thiết bị chạy demo này): lượng nước cần đạt (1–500 s), ngưỡng xả nước khi không có người (0,5–60 s), thời gian không người + không nước để kết thúc lượt và reset ô (5–600 s), nhắc lại "tắm chưa đạt" (3–120 s), nhắc lại "quẹt thẻ" (3–120 s). Board lưu vào flash, giữ sau khi khởi động lại, và gửi giá trị đang dùng trong telemetry `cfg`.
 - **OLED:** dòng 1 mức cần đạt và HUB khi đã nối server; 3 dòng sau mỗi dòng 2 ô, dạng `3*~ 6.4` (số ô, `*` có người, `~` nước chảy, số giây đã tính; `DAT`, `LOI` nhấp nháy khi không đạt, `--` khi chờ).
 - LED RGB onboard: đỏ = có ô không đạt, tím = vừa có ô đạt, xanh dương = có ô đang tắm, xanh lá = có người, trắng nhạt = chờ.
@@ -145,19 +173,22 @@ ESP32 → server:
 - `{"type":"hello","info":{"chip","chip_rev","cores","mac","flash_mb","psram_mb","ip","fw","fw_ver"}}`
 - `{"type":"telemetry","data":{"temp":..,"rssi":..}}`
 - `{"type":"ack","id":<id lệnh>,"ok":true}`
+- `{"type":"event","kind":"stall_fail","stall":2,"uid":"04A1B2C3","nopres_s":2.3}` (ô vừa KHÔNG ĐẠT → thông báo)
+- `{"type":"event","kind":"door","eid":"<mã duy nhất>","door":"sach","uid":"04A1B2C3","allowed":true,"reason":"..."}` (quẹt thẻ cửa khu sạch; server trả `{"type":"event_ack","eid"}`, gửi lại không bị trùng)
 - `{"type":"event","kind":"card","stall":2,"uid":"04A1B2C3"}` (quẹt thẻ), `{"type":"event","kind":"shower_session","sid":..,"stall","uid","result","water_s","target_s","fails","duration_s","ended_ago_s"}` (lượt tắm; server trả `{"type":"event_ack","sid"}`)
 
 Server → ESP32:
 - `{"type":"command","id":12,"command":"relay","payload":{"on":true}}`
 
-Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`, `shower_config`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
+Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`, `shower_config`, `shower_door`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
 
 ## API REST
 Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn dùng `DEVICE_TOKEN`.
 - `GET  /api/devices`, `GET /api/telemetry?device=...&limit=100`, `GET /api/commands?device=...`
 - `POST /api/command` `{"device_id":"esp32s3-01","command":"relay","payload":{"on":true}}` (admin/operator)
-- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s}` (giây, gửi mục nào đổi mục đó)
-- Quản trị (admin): `/api/admin/users`, `/api/admin/devices/:id`, `/api/admin/audit`
-- Demo tắm: `GET /api/shower/sessions?from=YYYY-MM-DD&to=...&result=dat|khong_dat|chua_dat&q=...`, `GET /api/shower/sessions.csv` (cùng bộ lọc), `GET /api/shower/summary?from&to`, `GET /api/shower/people`; admin: `POST/PATCH/DELETE /api/shower/people[/:id]` `{card_uid, name, note, active}`, `GET /api/shower/taps`
+- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó), `shower_door {uid}` (mô phỏng quẹt thẻ cửa khu sạch)
+- Quản trị (admin): `/api/admin/users` (`sites: [id]`), `/api/admin/devices/:id` (`name`, `room_id`), `/api/admin/audit`, `POST/PATCH/DELETE /api/admin/sites[/:id]` `{name, address}`, `/api/admin/rooms[/:id]` `{site_id, area, name}`
+- Site và thông báo: `GET /api/sites` (site → phòng → thiết bị, trạng thái, số liệu hôm nay), `GET /api/notifications?site&kind&before&limit`, `GET /api/shower/doors?site&from&to`, `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|test`, `PUT /api/me/notify {kinds: [stall_fail, session, door]}`
+- Demo tắm: `GET /api/shower/sessions?site=..&from=YYYY-MM-DD&to=...&result=dat|khong_dat|chua_dat&q=...`, `GET /api/shower/sessions.csv` (cùng bộ lọc), `GET /api/shower/summary?from&to`, `GET /api/shower/people`; admin: `POST/PATCH/DELETE /api/shower/people[/:id]` `{card_uid, name, note, active}`, `GET /api/shower/taps`
 
 Lệnh gửi khi ESP32 offline sẽ được lưu ở trạng thái `pending` và gửi lại khi thiết bị kết nối.

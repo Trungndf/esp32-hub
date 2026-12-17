@@ -1,7 +1,7 @@
 {
  "id": "shower-button",
  "name": "Hệ thống tắm – demo công tắc + thẻ RFID (6 ô)",
- "version": "3.1.0",
+ "version": "3.2.0",
  "needsWifi": true,
  "targets": [
   "esp32s3-n16r8"

@@ -52,5 +52,6 @@ static const uint8_t RFID_CS_PINS[6] = {1, 2, 14, 3, 43, 0};   // chân SDA(SS) 
 #define PRESENCE_HOLD_MS      0   // >0: nhả công tắc radar vẫn tính "có người" thêm chừng ấy ms (chống chập chờn)
 #define SESSION_END_MS    30000   // không nước + không người 30s => kết thúc lượt
 #define FAIL_REPEAT_MS    10000   // vẫn giữ công tắc nước khi không người => nhắc lại sau 10s
+#define DEFAULT_DOOR_VALID_S 900.0f // lượt ĐẠT dùng để qua cửa khu sạch trong 15 phút
 #define RESET_ON_FAIL      true   // không đạt => xóa số giây đã tính, tắm lại từ đầu
 #define TICK_MS             100

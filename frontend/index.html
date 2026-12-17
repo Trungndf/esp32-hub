@@ -77,6 +77,7 @@
     <h1>ESP32-S3 Hub</h1>
     <span class="muted" id="wsState" style="font-size:13px"></span>
     <span class="sp muted" id="who"></span>
+    <a class="sm" href="/app.html" title="App điện thoại (PWA): thông báo, lượt tắm theo site">📱 App</a>
     <button class="sec sm" id="btnPw">Đổi mật khẩu</button>
     <button class="sec sm" id="btnOut">Đăng xuất</button>
   </div>
@@ -142,8 +143,14 @@
           <label>Không người + không nước bao lâu thì kết thúc lượt, reset ô (giây)<br><input type="number" data-cfg="session_end_s" min="5" max="600" step="1" style="width:90px"></label>
           <label>Nhắc lại "tắm chưa đạt" sau (giây)<br><input type="number" data-cfg="fail_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Nhắc lại "quẹt thẻ" sau (giây)<br><input type="number" data-cfg="card_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Lượt ĐẠT được dùng qua cửa khu sạch trong (giây)<br><input type="number" data-cfg="door_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
         </div>
         <div class="row" style="margin-top:8px"><button id="btnShowerCfg">Lưu cài đặt</button> <small id="showerCfgMsg" class="muted"></small></div>
+        <div class="row" style="margin-top:10px">
+          <label>Mô phỏng quẹt thẻ cửa khu sạch:</label>
+          <input id="doorUid" placeholder="Mã thẻ, vd 04A1B2C3" style="width:170px">
+          <button class="sec" id="btnDoor">Quẹt thẻ</button>
+        </div>
       </div>
       <div class="row">
         <label>Chu kỳ gửi dữ liệu (ms):</label>
@@ -266,8 +273,19 @@
 
   <div id="viewAdmin" hidden>
     <div class="card">
+      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Site, khu và phòng tắm</h2>
+        <span class="muted" style="font-size:13px">Mỗi phòng tắm gán một bộ trung tâm (thiết bị) ở bảng Thiết bị bên dưới</span></div>
+      <div class="row" style="margin-bottom:12px">
+        <input id="siteName" placeholder="Tên site mới, vd Trại 1" style="width:200px">
+        <input id="siteAddr" placeholder="Địa chỉ (tùy chọn)" style="width:240px">
+        <button id="btnSiteAdd">+ Thêm site</button><span class="err" id="siteMsg"></span>
+      </div>
+      <div id="siteList"></div>
+    </div>
+
+    <div class="card">
       <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Người dùng</h2><button class="sm sp" id="btnNewUser">+ Thêm người dùng</button></div>
-      <div class="tbl"><table><thead><tr><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Site / thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </div>
 
     <div class="card" id="userForm" hidden>
@@ -283,7 +301,9 @@
         <label class="chk" id="ufActiveWrap"><input type="checkbox" id="ufActive" checked> Hoạt động</label>
       </div>
       <div style="margin-bottom:10px" id="ufDevWrap">
-        <div class="muted" style="margin-bottom:4px">Thiết bị được phép (quản trị viên luôn thấy tất cả):</div>
+        <div class="muted" style="margin-bottom:4px">Site được xem: thấy mọi phòng tắm, lượt tắm và nhận thông báo của site (quản trị viên luôn thấy tất cả):</div>
+        <div id="ufSites" style="margin-bottom:8px"></div>
+        <div class="muted" style="margin-bottom:4px">Thêm thiết bị riêng lẻ (không thuộc site):</div>
         <div id="ufDevs"></div>
       </div>
       <div class="row"><button id="ufSave">Lưu</button><button class="sec" id="ufCancel">Hủy</button><span class="err" id="ufMsg"></span></div>
@@ -291,7 +311,7 @@
 
     <div class="card">
       <h2>Thiết bị</h2>
-      <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Chip / firmware</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Phòng tắm</th><th>Chip / firmware</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
     </div>
 
     <div class="card">
@@ -478,6 +498,11 @@ $('btnShowerCfg').onclick = () => {
   cfgDirty = false; $('showerCfgMsg').textContent = 'Đã gửi, xem kết quả ở Lịch sử lệnh';
   cmd('shower_config', p);
 };
+$('btnDoor').onclick = () => {
+  const uid = $('doorUid').value.replace(/[^0-9a-f]/gi, '').toUpperCase();
+  if (uid.length < 4) return alert('Nhập mã thẻ (hex), vd 04A1B2C3');
+  cmd('shower_door', { uid });
+};
 $('btnShowerReset').onclick = () => cmd('shower_reset', { stall: parseInt($('showerStall').value) });
 
 function connectWs() {
@@ -572,14 +597,72 @@ $('pfSave').onclick = async () => {
 };
 
 /* ---------- Quản trị ---------- */
-async function loadAdmin() { await Promise.all([loadUsers(), loadDevAdmin(), loadAudit()]); }
+async function loadAdmin() { await loadSitesAdmin(); await Promise.all([loadUsers(), loadDevAdmin(), loadAudit()]); }
+
+/* ---------- Site → khu → phòng tắm ---------- */
+let siteCache = [];
+async function loadSitesAdmin() {
+  siteCache = await api('/api/sites');
+  $('siteList').innerHTML = siteCache.map(s => `<div style="border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px">
+    <div class="row"><b>${esc(s.name)}</b><span class="muted">${esc(s.address || '')}</span>
+      <span class="sp"><button class="sec sm" data-site-edit="${s.id}">Sửa</button> <button class="danger sm" data-site-del="${s.id}">Xóa</button></span></div>
+    <div class="tbl"><table><thead><tr><th>Khu</th><th>Phòng tắm</th><th>Bộ trung tâm (thiết bị)</th><th></th></tr></thead><tbody>
+      ${s.rooms.map(r => `<tr><td>${esc(r.area)}</td><td>${esc(r.name)}</td>
+        <td class="muted">${esc(r.devices.map(d => d.name || d.id).join(', ') || 'chưa gán')}</td>
+        <td style="white-space:nowrap"><button class="sec sm" data-room-edit="${r.id}">Sửa</button> <button class="danger sm" data-room-del="${r.id}">Xóa</button></td></tr>`).join('')
+        || '<tr><td colspan="4" class="muted">Chưa có phòng tắm.</td></tr>'}
+    </tbody></table></div>
+    <div class="row" style="margin-top:8px">
+      <input data-room-area="${s.id}" placeholder="Khu, vd Khu nái" style="width:160px" list="areaList${s.id}">
+      <datalist id="areaList${s.id}">${[...new Set(s.rooms.map(r => r.area))].map(a => `<option value="${esc(a)}">`).join('')}</datalist>
+      <input data-room-name="${s.id}" placeholder="Tên phòng tắm, vd Phòng tắm 1" style="width:200px">
+      <button class="sm" data-room-add="${s.id}">+ Thêm phòng tắm</button>
+    </div></div>`).join('') || '<div class="muted">Chưa có site nào.</div>';
+}
+$('btnSiteAdd').onclick = async () => {
+  $('siteMsg').textContent = '';
+  try { await api('/api/admin/sites', 'POST', { name: $('siteName').value, address: $('siteAddr').value });
+    $('siteName').value = $('siteAddr').value = ''; await loadSitesAdmin(); loadAudit(); } catch (e) { $('siteMsg').textContent = e.message; }
+};
+$('siteList').onclick = async e => {
+  const d = e.target.dataset, rooms = siteCache.flatMap(s => s.rooms);
+  try {
+    if (d.siteEdit) {
+      const s = siteCache.find(x => x.id == d.siteEdit);
+      const name = prompt('Tên site:', s.name); if (name === null) return;
+      const address = prompt('Địa chỉ:', s.address || ''); if (address === null) return;
+      await api('/api/admin/sites/' + s.id, 'PATCH', { name, address, note: s.note });
+    } else if (d.siteDel) {
+      const s = siteCache.find(x => x.id == d.siteDel);
+      if (!confirm(`Xóa site "${s.name}" và ${s.rooms.length} phòng tắm của site? Thiết bị và lượt tắm vẫn được giữ, chỉ bỏ gán phòng.`)) return;
+      await api('/api/admin/sites/' + s.id, 'DELETE');
+    } else if (d.roomAdd) {
+      const area = $('siteList').querySelector(`[data-room-area="${d.roomAdd}"]`).value, name = $('siteList').querySelector(`[data-room-name="${d.roomAdd}"]`).value;
+      await api('/api/admin/rooms', 'POST', { site_id: parseInt(d.roomAdd), area, name });
+    } else if (d.roomEdit) {
+      const r = rooms.find(x => x.id == d.roomEdit);
+      const area = prompt('Khu:', r.area); if (area === null) return;
+      const name = prompt('Tên phòng tắm:', r.name); if (name === null) return;
+      await api('/api/admin/rooms/' + r.id, 'PATCH', { area, name, note: r.note });
+    } else if (d.roomDel) {
+      const r = rooms.find(x => x.id == d.roomDel);
+      if (!confirm(`Xóa phòng tắm "${r.area} / ${r.name}"? Thiết bị trong phòng sẽ thành chưa gán.`)) return;
+      await api('/api/admin/rooms/' + r.id, 'DELETE');
+    } else return;
+    await loadSitesAdmin(); loadDevAdmin(); loadAudit();
+  } catch (err) { alert(err.message); }
+};
+function roomOptions(sel) {
+  return '<option value="">— chưa gán —</option>' + siteCache.map(s => `<optgroup label="${esc(s.name)}">${s.rooms.map(r =>
+    `<option value="${r.id}" ${r.id === sel ? 'selected' : ''}>${esc(r.area)} · ${esc(r.name)}</option>`).join('')}</optgroup>`).join('');
+}
 
 async function loadUsers() {
   usersCache = await api('/api/admin/users');
   $('users').innerHTML = usersCache.map(u => `<tr>
     <td>${esc(u.username)}</td><td><span class="tag">${ROLE[u.role]}</span></td>
     <td>${u.active ? 'Hoạt động' : '<span class="err">Đã khóa</span>'}</td>
-    <td class="muted">${u.role === 'admin' ? 'Tất cả' : esc(u.devices.join(', ') || '—')}</td>
+    <td class="muted">${u.role === 'admin' ? 'Tất cả' : esc([...u.sites.map(id => (siteCache.find(s => s.id === id) || {}).name || 'site ' + id), ...u.devices].join(', ') || '—')}</td>
     <td class="muted">${fmt(u.last_login)}</td>
     <td style="white-space:nowrap"><button class="sec sm" data-edit="${u.id}">Sửa</button>
       ${u.id === me.id ? '' : `<button class="danger sm" data-del="${u.id}">Xóa</button>`}</td></tr>`).join('');
@@ -605,6 +688,10 @@ function openUserForm(u) {
   $('ufRole').value = u ? u.role : 'viewer';
   $('ufActive').checked = u ? u.active : true; $('ufActiveWrap').hidden = !u;
   $('ufDevWrap').hidden = $('ufRole').value === 'admin';
+  const selS = new Set(u ? u.sites : []);
+  $('ufSites').innerHTML = siteCache.length ? siteCache.map(s =>
+    `<label class="chk"><input type="checkbox" value="${s.id}" ${selS.has(s.id) ? 'checked' : ''}> ${esc(s.name)}</label>`).join('')
+    : '<span class="muted">Chưa có site. Thêm site ở mục "Site, khu và phòng tắm".</span>';
   const sel = new Set(u ? u.devices : []);
   $('ufDevs').innerHTML = devList.length ? devList.map(d =>
     `<label class="chk"><input type="checkbox" value="${esc(d.id)}" ${sel.has(d.id) ? 'checked' : ''}> ${esc(d.name || d.id)}</label>`).join('')
@@ -613,7 +700,8 @@ function openUserForm(u) {
 }
 $('ufSave').onclick = async () => {
   const devs = [...$('ufDevs').querySelectorAll('input:checked')].map(i => i.value);
-  const body = { role: $('ufRole').value, devices: devs };
+  const sts = [...$('ufSites').querySelectorAll('input:checked')].map(i => parseInt(i.value));
+  const body = { role: $('ufRole').value, devices: devs, sites: sts };
   try {
     if (editingId) {
       body.active = $('ufActive').checked;
@@ -632,13 +720,19 @@ async function loadDevAdmin() {
   $('devAdmin').innerHTML = devList.map(d => `<tr>
     <td>${esc(d.id)}</td>
     <td><input data-name="${esc(d.id)}" value="${esc(d.name || '')}" placeholder="${esc(d.id)}" style="width:180px"></td>
+    <td><select data-room="${esc(d.id)}" style="max-width:220px">${roomOptions(d.room_id)}</select></td>
     <td class="muted">${esc(d.info && d.info.chip || '—')}${d.info && d.info.fw ? ' · ' + esc(d.info.fw) : ''}</td>
     <td><span class="dot ${online.has(d.id) ? 'on' : ''}"></span> ${online.has(d.id) ? 'online' : 'offline'}</td>
     <td class="muted">${fmt(d.last_seen)}</td>
     <td style="white-space:nowrap"><button class="sec sm" data-save="${esc(d.id)}">Lưu tên</button>
       <button class="danger sm" data-rm="${esc(d.id)}">Xóa</button></td></tr>`).join('')
-    || '<tr><td colspan="6" class="muted">Chưa có thiết bị.</td></tr>';
+    || '<tr><td colspan="7" class="muted">Chưa có thiết bị.</td></tr>';
 }
+$('devAdmin').onchange = async e => {
+  const id = e.target.dataset.room; if (!id) return;
+  try { await api('/api/admin/devices/' + encodeURIComponent(id), 'PATCH', { room_id: e.target.value ? parseInt(e.target.value) : null });
+    await loadSitesAdmin(); loadAudit(); } catch (err) { alert(err.message); }
+};
 $('devAdmin').onclick = async e => {
   const save = e.target.dataset.save, rm = e.target.dataset.rm;
   try {

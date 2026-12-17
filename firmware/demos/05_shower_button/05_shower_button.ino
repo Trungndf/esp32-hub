@@ -16,7 +16,12 @@
  *  - Lệnh web: shower_target {liters: số giây}, shower_reset {stall: 0 = tất cả}, rgb,
  *    shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s} (cài trên trang Hub,
  *    lưu vào flash, gửi lại trong telemetry "cfg").
+ *  - Thông báo về Hub/app: ô chuyển KHÔNG ĐẠT (event stall_fail), hết lượt (shower_session),
+ *    quẹt thẻ cửa vào khu sạch (event door). Cửa sạch ở bản demo được mô phỏng bằng lệnh
+ *    Serial "cua <uid>" hoặc lệnh web shower_door {uid}: thẻ có lượt ĐẠT trong door_valid_s
+ *    giây (mặc định 15 phút) và chưa dùng thì được mở, ngược lại bị từ chối.
  *  - Lệnh Serial 115200: status | target <giây> | nopres <giây> | reset [ô] | the <ô> <uid> (giả lập quẹt thẻ)
+ *    | cua <uid> (giả lập quẹt thẻ cửa khu sạch)
  *    | play start|pass|fail [ô]
  */
 #include <HubClient.h>
@@ -86,10 +91,18 @@ Stall stalls[STALL_COUNT];
 float targetS = DEFAULT_TARGET_S, noPresLimit = DEFAULT_NOPRES_S;
 // Các mốc thời gian cài được từ trang Hub (giây)
 float sessionEndS = SESSION_END_MS / 1000.0f, failRepeatS = FAIL_REPEAT_MS / 1000.0f,
-      cardRepeatS = CARD_NEED_REPEAT_MS / 1000.0f;
+      cardRepeatS = CARD_NEED_REPEAT_MS / 1000.0f, doorValidS = DEFAULT_DOOR_VALID_S;
+
+// Lượt ĐẠT gần đây theo thẻ: dùng để mở cửa vào khu sạch (mỗi lượt đạt chỉ mở cửa một lần)
+struct PassRec { char uid[24]; uint32_t ms; bool used; };
+static const int PASS_MAX = 32;
+PassRec passes[PASS_MAX];
+int passCountAll = 0;
 static inline uint32_t sec2ms(float v) { return (uint32_t)(v * 1000.0f + 0.5f); }
 bool pushNow = false;
 uint32_t lastPassMs = 0;
+
+static void sendFailEvent(const Stall &s);
 
 static void setState(Stall &s, StallState st) {
   if (s.state == st) return;
@@ -194,6 +207,7 @@ static void tick(Stall &s, uint32_t now, float dt) {
           if (RESET_ON_FAIL) s.validS = 0;
           s.startAnnounced = false;
           setState(s, ST_FAILED);
+          sendFailEvent(s);
         }
         s.lastFailMs = now;
         audioPlay(SND_FAIL, s.id);
@@ -205,6 +219,12 @@ static void tick(Stall &s, uint32_t now, float dt) {
       lastPassMs = now;
       setState(s, ST_PASSED);
       audioPlay(SND_PASS, s.id);
+      if (s.uid.length()) {   // ghi nhận lượt đạt cho thẻ, để quẹt qua cửa khu sạch
+        PassRec &pr = passes[passCountAll++ % PASS_MAX];
+        strlcpy(pr.uid, s.uid.c_str(), sizeof(pr.uid));
+        pr.ms = now ? now : 1;
+        pr.used = false;
+      }
     }
   }
 
@@ -224,6 +244,49 @@ static void sendCardEvent(const Stall &s, const String &uid) {
   d["stall"] = s.id;
   d["uid"] = uid;
   hub.sendJson(d);
+}
+
+// Báo Hub: ô vừa chuyển KHÔNG ĐẠT (Hub gửi thông báo lên app cho người có quyền xem site)
+static void sendFailEvent(const Stall &s) {
+  if (!hubOk || !hub.connected()) return;
+  JsonDocument d;
+  d["type"] = "event";
+  d["kind"] = "stall_fail";
+  d["stall"] = s.id;
+  d["uid"] = s.uid;
+  d["nopres_s"] = roundf(s.noPresS * 10) / 10;
+  hub.sendJson(d);
+}
+
+// Quẹt thẻ ở cửa vào khu sạch (bản demo: mô phỏng bằng lệnh). Trả true nếu được mở cửa.
+static bool doorTap(const String &uid, String &reason) {
+  uint32_t now = millis();
+  PassRec *best = nullptr;
+  bool usedOnly = false;
+  for (int i = 0; i < PASS_MAX && i < passCountAll; i++) {
+    PassRec &pr = passes[i];
+    if (strcmp(pr.uid, uid.c_str()) || now - pr.ms > (uint32_t)(doorValidS * 1000)) continue;
+    if (pr.used) { usedOnly = true; continue; }
+    if (!best || pr.ms > best->ms) best = &pr;
+  }
+  bool ok = best != nullptr;
+  if (ok) best->used = true;
+  else reason = usedOnly ? "Lượt tắm đạt đã được dùng để qua cửa"
+                         : "Chưa có lượt tắm đạt trong " + String((int)(doorValidS / 60)) + " phút gần nhất";
+  Serial.printf("[cua sach] the %s: %s\n", uid.c_str(), ok ? "MO CUA" : "TU CHOI");
+  audioPlay(ok ? SND_CARD_OK : SND_FAIL, 0);
+  if (hubOk && hub.connected()) {
+    JsonDocument d;
+    d["type"] = "event";
+    d["kind"] = "door";
+    d["eid"] = String(bootId) + "-d" + String(++sessSeq);
+    d["door"] = "sach";
+    d["uid"] = uid;
+    d["allowed"] = ok;
+    if (!ok) d["reason"] = reason;
+    hub.sendJson(d);
+  }
+  return ok;
 }
 
 static void onCard(Stall &s, const String &uid, uint32_t now) {
@@ -368,6 +431,7 @@ static void addTelemetry(JsonObject t) {
   c["session_end_s"] = r1(sessionEndS);
   c["fail_repeat_s"] = r1(failRepeatS);
   c["card_repeat_s"] = r1(cardRepeatS);
+  c["door_valid_s"] = r1(doorValidS);
   for (auto &s : stalls) {
     String px = "o" + String(s.id) + "_";
     t[px + "state"] = STATE_NAME[s.state];
@@ -402,6 +466,7 @@ static const CfgItem CFG_ITEMS[] = {
   {"session_end_s", "sessend", &sessionEndS, 5, 600},
   {"fail_repeat_s", "failrep", &failRepeatS, 3, 120},
   {"card_repeat_s", "cardrep", &cardRepeatS, 3, 120},
+  {"door_valid_s", "doorvalid", &doorValidS, 60, 7200},
 };
 static bool applyConfig(JsonObject p, String &msg) {
   for (auto &it : CFG_ITEMS) {          // kiểm tra hết trước, sai một mục thì không đổi gì
@@ -443,13 +508,19 @@ static void handleSerial() {
       if (n >= 1 && n <= STALL_COUNT && uid.length() >= 4 && uid.length() <= 20) onCard(stalls[n - 1], uid, millis());
       else Serial.println("Dung: the <o 1-6> <uid hex>, vd: the 2 04A1B2C3");
     }
+    else if (cmd == "cua") {   // giả lập quẹt thẻ cửa khu sạch: cua <uid hex>
+      String uid = arg; uid.toUpperCase();
+      String why;
+      if (uid.length() >= 4 && uid.length() <= 20) doorTap(uid, why);
+      else Serial.println("Dung: cua <uid hex>, vd: cua 04A1B2C3");
+    }
     else if (cmd == "play") {
       int sp2 = arg.indexOf(' ');
       String what = sp2 > 0 ? arg.substring(0, sp2) : arg;
       uint8_t st = sp2 > 0 ? arg.substring(sp2 + 1).toInt() : 0;
       audioPlay(what == "start" ? SND_START : what == "pass" ? SND_PASS : SND_FAIL, st);
     }
-    else if (cmd != "status") Serial.println("Lenh: status | target <giay> | nopres <giay> | reset [o] | the <o> <uid> | play start|pass|fail [o]");
+    else if (cmd != "status") Serial.println("Lenh: status | target <giay> | nopres <giay> | reset [o] | the <o> <uid> | cua <uid> | play start|pass|fail [o]");
     printStatus();
     line = "";
   }
@@ -468,6 +539,7 @@ void setup() {
   sessionEndS = prefs.getFloat("sessend", sessionEndS);
   failRepeatS = prefs.getFloat("failrep", failRepeatS);
   cardRepeatS = prefs.getFloat("cardrep", cardRepeatS);
+  doorValidS = prefs.getFloat("doorvalid", doorValidS);
   for (uint8_t i = 0; i < STALL_COUNT; i++) {
     Stall &s = stalls[i];
     s.id = i + 1;
@@ -481,7 +553,7 @@ void setup() {
   audioBegin();
   Serial.printf("[oled] %s\n", oled.begin(OLED_SDA_PIN, OLED_SCL_PIN, OLED_ADDR) ? "OK" : "khong tim thay (kiem tra SDA/SCL)");
 
-  hubOk = hub.begin("shower-button", "3.1.0");
+  hubOk = hub.begin("shower-button", "3.2.0");
   if (!hubOk) {
     Serial.println("[hub] Chua co cau hinh WiFi/server: chay doc lap.");
   } else {
@@ -496,6 +568,15 @@ void setup() {
         return true;
       }
       if (cmd == "shower_config") return applyConfig(p, msg);
+      if (cmd == "shower_door") {
+        String uid = p["uid"] | "";
+        uid.toUpperCase();
+        if (uid.length() < 4 || uid.length() > 20) { msg = "uid khong hop le"; return false; }
+        String why;
+        bool ok = doorTap(uid, why);
+        msg = ok ? "Mo cua" : "Tu choi";
+        return true;
+      }
       if (cmd == "shower_reset") { resetStalls(p["stall"] | 0); return true; }
       if (cmd == "rgb") { hubLed(hub.cfg, p["r"] | 0, p["g"] | 0, p["b"] | 0); return true; }
       msg = "lenh khong ho tro";
