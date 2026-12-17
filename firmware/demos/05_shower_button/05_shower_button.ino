@@ -13,7 +13,9 @@
  *    Hết lượt (hoặc người khác quẹt thẻ) => gửi bản ghi lượt tắm (thẻ, ô, kết quả, số giây)
  *    về Hub; mất mạng thì giữ tối đa 20 bản ghi và gửi lại khi có mạng.
  *    Ô không gắn đầu đọc vẫn chạy như cũ (không cần thẻ).
- *  - Lệnh web: shower_target {liters: số giây}, shower_reset {stall: 0 = tất cả}, rgb.
+ *  - Lệnh web: shower_target {liters: số giây}, shower_reset {stall: 0 = tất cả}, rgb,
+ *    shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s} (cài trên trang Hub,
+ *    lưu vào flash, gửi lại trong telemetry "cfg").
  *  - Lệnh Serial 115200: status | target <giây> | nopres <giây> | reset [ô] | the <ô> <uid> (giả lập quẹt thẻ)
  *    | play start|pass|fail [ô]
  */
@@ -82,6 +84,10 @@ Preferences prefs;
 MiniOled oled;
 Stall stalls[STALL_COUNT];
 float targetS = DEFAULT_TARGET_S, noPresLimit = DEFAULT_NOPRES_S;
+// Các mốc thời gian cài được từ trang Hub (giây)
+float sessionEndS = SESSION_END_MS / 1000.0f, failRepeatS = FAIL_REPEAT_MS / 1000.0f,
+      cardRepeatS = CARD_NEED_REPEAT_MS / 1000.0f;
+static inline uint32_t sec2ms(float v) { return (uint32_t)(v * 1000.0f + 0.5f); }
 bool pushNow = false;
 uint32_t lastPassMs = 0;
 
@@ -166,7 +172,7 @@ static void tick(Stall &s, uint32_t now, float dt) {
         if (s.state == ST_FAILED) setState(s, ST_SHOWERING);
         if (needCard(s)) {
           // có người, nước chảy nhưng chưa quẹt thẻ: không tính, nhắc quẹt thẻ
-          if (!s.lastCardNeedMs || now - s.lastCardNeedMs >= CARD_NEED_REPEAT_MS) {
+          if (!s.lastCardNeedMs || now - s.lastCardNeedMs >= sec2ms(cardRepeatS)) {
             s.lastCardNeedMs = now;
             Serial.printf("[O%u] Chua quet the: nuoc khong duoc tinh\n", s.id);
             audioPlay(SND_CARD_NEED, s.id);
@@ -180,7 +186,7 @@ static void tick(Stall &s, uint32_t now, float dt) {
     } else if (s.flowing) {
       s.noPresS += sec;
       bool firstFail = s.state != ST_FAILED && s.noPresS >= noPresLimit;
-      bool repeat = s.state == ST_FAILED && now - s.lastFailMs >= FAIL_REPEAT_MS;
+      bool repeat = s.state == ST_FAILED && now - s.lastFailMs >= sec2ms(failRepeatS);
       if (firstFail || repeat) {
         if (firstFail) {
           s.failCount++;
@@ -202,7 +208,7 @@ static void tick(Stall &s, uint32_t now, float dt) {
     }
   }
 
-  if ((s.state != ST_IDLE || s.uid.length()) && now - s.lastActivityMs >= SESSION_END_MS) {
+  if ((s.state != ST_IDLE || s.uid.length()) && now - s.lastActivityMs >= sec2ms(sessionEndS)) {
     Serial.printf("[O%u] Ket thuc luot: %s, tinh %.1f s / tong %.1f s, %u lan vi pham\n", s.id,
                   s.state == ST_PASSED ? "DAT" : "KHONG DAT", s.validS, s.totalS, s.failCount);
     finishSession(s, now);
@@ -356,6 +362,12 @@ static float r1(float v) { return roundf(v * 10) / 10; }
 // Telemetry: o1_state, o1_present, o1_flowing, o1_water_s, o1_fails, o1_passes ... o6_*
 static void addTelemetry(JsonObject t) {
   t["target_s"] = targetS;
+  JsonObject c = t["cfg"].to<JsonObject>();   // trang Hub đọc để hiện giá trị đang dùng
+  c["target_s"] = r1(targetS);
+  c["nopres_s"] = r1(noPresLimit);
+  c["session_end_s"] = r1(sessionEndS);
+  c["fail_repeat_s"] = r1(failRepeatS);
+  c["card_repeat_s"] = r1(cardRepeatS);
   for (auto &s : stalls) {
     String px = "o" + String(s.id) + "_";
     t[px + "state"] = STATE_NAME[s.state];
@@ -374,11 +386,37 @@ static void printStatus() {
     Serial.printf("[O%u] %-9s nguoi=%d nuoc=%d tinh %.1f/%.1f s, khong nguoi %.1f s, dat %u, vi pham %u, the=%s%s\n",
                   s.id, STATE_NAME[s.state], s.present, s.flowing, s.validS, targetS, s.noPresS, s.passCount,
                   s.failCount, s.uid.length() ? s.uid.c_str() : "-", s.hasReader ? "" : " (khong dau doc)");
-  Serial.printf("target=%.1f s, nopres=%.1f s, hub=%s, luot cho gui=%d\n", targetS, noPresLimit,
+  Serial.printf("target=%.1f s, nopres=%.1f s, ket thuc luot=%.0f s, nhac lai=%.0f/%.0f s\n", targetS, noPresLimit,
+                sessionEndS, failRepeatS, cardRepeatS);
+  Serial.printf("hub=%s, luot cho gui=%d\n",
                 !hubOk ? "chua cau hinh" : hub.connected() ? "online" : "offline", recCount);
 }
 
 static void setTarget(float v) { targetS = v; prefs.putFloat("target", v); pushNow = true; }
+
+// Đặt một mốc thời gian, kiểm tra giới hạn, lưu flash. Trả false nếu ngoài giới hạn.
+struct CfgItem { const char *key, *pref; float *var, lo, hi; };
+static const CfgItem CFG_ITEMS[] = {
+  {"target_s", "target", &targetS, 1, 500},
+  {"nopres_s", "nopres", &noPresLimit, 0.5f, 60},
+  {"session_end_s", "sessend", &sessionEndS, 5, 600},
+  {"fail_repeat_s", "failrep", &failRepeatS, 3, 120},
+  {"card_repeat_s", "cardrep", &cardRepeatS, 3, 120},
+};
+static bool applyConfig(JsonObject p, String &msg) {
+  for (auto &it : CFG_ITEMS) {          // kiểm tra hết trước, sai một mục thì không đổi gì
+    if (p[it.key].isNull()) continue;
+    float v = p[it.key] | -1.0f;
+    if (v < it.lo || v > it.hi) { msg = String(it.key) + ": " + String(it.lo, 1) + "-" + String(it.hi, 0) + " giay"; return false; }
+  }
+  for (auto &it : CFG_ITEMS) {
+    if (p[it.key].isNull()) continue;
+    *it.var = p[it.key].as<float>();
+    prefs.putFloat(it.pref, *it.var);
+  }
+  pushNow = true;
+  return true;
+}
 static void resetStalls(int n) { for (auto &s : stalls) if (!n || s.id == n) finishSession(s, millis()); }
 
 static void handleSerial() {
@@ -427,6 +465,9 @@ void setup() {
   prefs.begin("showerbtn", false);
   targetS = prefs.getFloat("target", DEFAULT_TARGET_S);
   noPresLimit = prefs.getFloat("nopres", DEFAULT_NOPRES_S);
+  sessionEndS = prefs.getFloat("sessend", sessionEndS);
+  failRepeatS = prefs.getFloat("failrep", failRepeatS);
+  cardRepeatS = prefs.getFloat("cardrep", cardRepeatS);
   for (uint8_t i = 0; i < STALL_COUNT; i++) {
     Stall &s = stalls[i];
     s.id = i + 1;
@@ -440,7 +481,7 @@ void setup() {
   audioBegin();
   Serial.printf("[oled] %s\n", oled.begin(OLED_SDA_PIN, OLED_SCL_PIN, OLED_ADDR) ? "OK" : "khong tim thay (kiem tra SDA/SCL)");
 
-  hubOk = hub.begin("shower-button", "3.0.0");
+  hubOk = hub.begin("shower-button", "3.1.0");
   if (!hubOk) {
     Serial.println("[hub] Chua co cau hinh WiFi/server: chay doc lap.");
   } else {
@@ -454,6 +495,7 @@ void setup() {
         setTarget(v);
         return true;
       }
+      if (cmd == "shower_config") return applyConfig(p, msg);
       if (cmd == "shower_reset") { resetStalls(p["stall"] | 0); return true; }
       if (cmd == "rgb") { hubLed(hub.cfg, p["r"] | 0, p["g"] | 0, p["b"] | 0); return true; }
       msg = "lenh khong ho tro";

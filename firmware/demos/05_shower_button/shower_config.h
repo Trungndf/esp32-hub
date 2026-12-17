@@ -45,6 +45,8 @@ static const uint8_t RFID_CS_PINS[6] = {1, 2, 14, 3, 43, 0};   // chân SDA(SS) 
 #define OLED_ADDR    0x3C
 
 // Đơn vị nước = GIÂY giữ công tắc lưu lượng
+// Các mốc dưới đây chỉ là GIÁ TRỊ MẶC ĐỊNH: chỉnh được trên trang Hub (Thiết bị → Cài đặt mốc ô tắm),
+// giá trị mới lưu vào flash của board và giữ sau khi khởi động lại.
 #define DEFAULT_TARGET_S  10.0f   // cần giữ công tắc nước (khi có người) tổng 10 giây là đạt
 #define DEFAULT_NOPRES_S   2.0f   // giữ công tắc nước khi không có người quá 2 giây => không đạt
 #define PRESENCE_HOLD_MS      0   // >0: nhả công tắc radar vẫn tính "có người" thêm chừng ấy ms (chống chập chờn)

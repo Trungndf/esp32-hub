@@ -119,6 +119,16 @@ const COMMANDS = {
   // demo shower-control
   shower_target: (p) => typeof p.liters === 'number' && p.liters >= 1 && p.liters <= 500 ? { liters: Math.round(p.liters * 10) / 10 } : null,
   shower_reset:  (p) => p.stall === undefined ? { stall: 0 } : int(p.stall, 0, 7) ? { stall: p.stall } : null,
+  shower_config: (p) => {   // mốc thời gian ô tắm (giây); gửi mục nào thì đổi mục đó
+    const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120] };
+    const out = {};
+    for (const [k, [lo, hi]] of Object.entries(LIM)) {
+      if (p[k] === undefined) continue;
+      if (typeof p[k] !== 'number' || !Number.isFinite(p[k]) || p[k] < lo || p[k] > hi) return null;
+      out[k] = Math.round(p[k] * 10) / 10;
+    }
+    return Object.keys(out).length ? out : null;
+  },
 };
 
 // ---------- API: xác thực ----------

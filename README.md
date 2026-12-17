@@ -114,6 +114,7 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 - **Công tắc radar:** nhấn nhả, không giữ trạng thái: đang nhấn = có người, nhả = không có người (đổi `RADAR_BTN_TOGGLE true` nếu muốn mỗi lần nhấn đổi trạng thái).
 - **Công tắc lưu lượng:** giữ = nước đang chảy; **số giây giữ = lượng nước**. Chỉ tính khi ô đó đang có người.
 - Mặc định cần đạt 10 giây; giữ công tắc nước quá 2 giây khi không có người → loa đọc "Ô tắm số N. Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Đạt → "Ô tắm số N. Bạn đã tắm đạt yêu cầu". Nhiều ô cùng lúc thì loa đọc lần lượt. Không nước, không người 30 giây → ô kết thúc lượt.
+- **Cài đặt mốc trên trang Hub** (tab Thiết bị → "Cài đặt mốc ô tắm", hiện khi chọn thiết bị chạy demo này): lượng nước cần đạt (1–500 s), ngưỡng xả nước khi không có người (0,5–60 s), thời gian không người + không nước để kết thúc lượt và reset ô (5–600 s), nhắc lại "tắm chưa đạt" (3–120 s), nhắc lại "quẹt thẻ" (3–120 s). Board lưu vào flash, giữ sau khi khởi động lại, và gửi giá trị đang dùng trong telemetry `cfg`.
 - **OLED:** dòng 1 mức cần đạt và HUB khi đã nối server; 3 dòng sau mỗi dòng 2 ô, dạng `3*~ 6.4` (số ô, `*` có người, `~` nước chảy, số giây đã tính; `DAT`, `LOI` nhấp nháy khi không đạt, `--` khi chờ).
 - LED RGB onboard: đỏ = có ô không đạt, tím = vừa có ô đạt, xanh dương = có ô đang tắm, xanh lá = có người, trắng nhạt = chờ.
 - **Thẻ RFID:** người vào ô chạm thẻ (vòng tay Mifare/NTAG 13.56 MHz) vào đầu đọc của ô → loa đọc "Ô tắm số N. Đã nhận thẻ, mời bạn bắt đầu tắm". **Chưa quẹt thẻ thì nước không được tính**, loa nhắc "Vui lòng quẹt thẻ trước khi tắm" mỗi 8 giây. Người khác quẹt thẻ vào ô → chốt lượt của người trước. Ô không gắn đầu đọc thì chạy như cũ.
@@ -149,13 +150,13 @@ ESP32 → server:
 Server → ESP32:
 - `{"type":"command","id":12,"command":"relay","payload":{"on":true}}`
 
-Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
+Lệnh cho phép (server kiểm tra tham số): `relay`, `rgb`, `interval`, `reboot`, `scan`, `shower_target`, `shower_reset`, `shower_config`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
 
 ## API REST
 Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn dùng `DEVICE_TOKEN`.
 - `GET  /api/devices`, `GET /api/telemetry?device=...&limit=100`, `GET /api/commands?device=...`
 - `POST /api/command` `{"device_id":"esp32s3-01","command":"relay","payload":{"on":true}}` (admin/operator)
-- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô)
+- Lệnh và tham số hợp lệ: `relay {on:bool}`, `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `scan {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-7}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s}` (giây, gửi mục nào đổi mục đó)
 - Quản trị (admin): `/api/admin/users`, `/api/admin/devices/:id`, `/api/admin/audit`
 - Demo tắm: `GET /api/shower/sessions?from=YYYY-MM-DD&to=...&result=dat|khong_dat|chua_dat&q=...`, `GET /api/shower/sessions.csv` (cùng bộ lọc), `GET /api/shower/summary?from&to`, `GET /api/shower/people`; admin: `POST/PATCH/DELETE /api/shower/people[/:id]` `{card_uid, name, note, active}`, `GET /api/shower/taps`
 

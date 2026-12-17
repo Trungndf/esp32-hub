@@ -134,6 +134,17 @@
         <select id="showerStall" style="width:auto"><option value="0">Tất cả ô</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
         <button class="sec" id="btnShowerReset">Reset lượt tắm</button>
       </div>
+      <div id="showerCfg" style="display:none;margin-bottom:10px;border:1px solid var(--line,#ddd);border-radius:8px;padding:10px">
+        <b>Cài đặt mốc ô tắm</b> <small class="muted">(áp dụng cho mọi ô của thiết bị này, lưu trên board)</small>
+        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:10px">
+          <label>Lượng nước cần đạt (giây)<br><input type="number" data-cfg="target_s" min="1" max="500" step="0.5" style="width:90px"></label>
+          <label>Xả nước khi không có người quá (giây) thì KHÔNG ĐẠT<br><input type="number" data-cfg="nopres_s" min="0.5" max="60" step="0.5" style="width:90px"></label>
+          <label>Không người + không nước bao lâu thì kết thúc lượt, reset ô (giây)<br><input type="number" data-cfg="session_end_s" min="5" max="600" step="1" style="width:90px"></label>
+          <label>Nhắc lại "tắm chưa đạt" sau (giây)<br><input type="number" data-cfg="fail_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Nhắc lại "quẹt thẻ" sau (giây)<br><input type="number" data-cfg="card_repeat_s" min="3" max="120" step="1" style="width:90px"></label>
+        </div>
+        <div class="row" style="margin-top:8px"><button id="btnShowerCfg">Lưu cài đặt</button> <small id="showerCfgMsg" class="muted"></small></div>
+      </div>
       <div class="row">
         <label>Chu kỳ gửi dữ liệu (ms):</label>
         <input type="number" id="interval" value="5000" min="500" max="600000" step="500" style="width:110px">
@@ -368,9 +379,10 @@ async function loadDevices() {
   }
 }
 async function selectDevice(id) {
-  current = id;
+  current = id; cfgDirty = false; $("showerCfgMsg").textContent = "";
   const d = devList.find(x => x.id === id);
   $('stats').innerHTML = '';
+  fillShowerCfg(d && d.last_data ? d.last_data.cfg : null);
   if (d && d.last_data) renderStats(d.last_data);
   $('lastSeen').textContent = d && d.last_seen ? 'Lần cuối: ' + fmt(d.last_seen) : '';
   $('devFw').textContent = d && d.info ? [d.info.chip && ('· ' + d.info.chip + (d.info.chip_rev !== undefined ? ' rev' + d.info.chip_rev : '')), d.info.fw && ('firmware ' + d.info.fw + ' ' + (d.info.fw_ver || '')), d.info.ip].filter(Boolean).join(' · ') : '';
@@ -402,7 +414,8 @@ function renderStats(d) {
     return m && LABELS[m[2]] ? [m[2], 'Ô ' + m[1] + ' · ' + LABELS[m[2]][0], LABELS[m[2]][1]] : null; };
   const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : (base === 'present' || base === 'flowing') ? (v ? 'CÓ' : 'KHÔNG')
     : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—') : v;
-  const keys = Object.keys(d);
+  fillShowerCfg(d.cfg);
+  const keys = Object.keys(d).filter(k => k !== 'cfg');
   const order = Object.keys(LABELS);
   const known = keys.filter(k => !/^o\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
     .concat(keys.filter(k => /^o\d+_/.test(k) && label(k)))
@@ -447,6 +460,24 @@ document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () =>
 $('btnRgb').onclick = () => { const h = $('rgb').value; cmd('rgb', { r: parseInt(h.slice(1,3),16), g: parseInt(h.slice(3,5),16), b: parseInt(h.slice(5,7),16) }); };
 $('btnInt').onclick = () => cmd('interval', { ms: parseInt($('interval').value) });
 $('btnShowerTarget').onclick = () => cmd('shower_target', { liters: parseFloat($('showerTarget').value) });
+// Cài đặt mốc ô tắm: điền giá trị board đang dùng (trừ ô người dùng đang sửa)
+let cfgDirty = false;
+document.querySelectorAll('[data-cfg]').forEach(i => i.oninput = () => { cfgDirty = true; $('showerCfgMsg').textContent = 'Chưa lưu'; });
+function fillShowerCfg(c) {
+  $('showerCfg').style.display = c ? '' : 'none';
+  if (!c || cfgDirty) return;
+  document.querySelectorAll('[data-cfg]').forEach(i => { if (c[i.dataset.cfg] !== undefined && document.activeElement !== i) i.value = c[i.dataset.cfg]; });
+}
+$('btnShowerCfg').onclick = () => {
+  const p = {};
+  for (const i of document.querySelectorAll('[data-cfg]')) {
+    const v = parseFloat(i.value);
+    if (!(v >= +i.min && v <= +i.max)) return alert(i.parentElement.textContent.trim() + ': ' + i.min + '–' + i.max);
+    p[i.dataset.cfg] = v;
+  }
+  cfgDirty = false; $('showerCfgMsg').textContent = 'Đã gửi, xem kết quả ở Lịch sử lệnh';
+  cmd('shower_config', p);
+};
 $('btnShowerReset').onclick = () => cmd('shower_reset', { stall: parseInt($('showerStall').value) });
 
 function connectWs() {
