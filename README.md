@@ -12,6 +12,13 @@ Web server Docker Compose kết nối 2 chiều với ESP32-S3 N16R8.
    - Nếu để trống `ADMIN_PASSWORD`, mật khẩu tạm được in ra log lần khởi động đầu: `docker compose logs backend`.
    - Tài khoản admin chỉ được tạo khi bảng `users` còn trống. Đang chạy bản cũ thì cứ `docker compose up -d --build`, bảng mới tự được thêm, dữ liệu cũ giữ nguyên.
 
+## Giao diện quản trị (trang chính)
+Bố cục kiểu trang admin: menu bên trái (thu gọn thành nút ☰ trên điện thoại), thanh trên cùng có tên trang, trạng thái realtime và menu tài khoản (đổi mật khẩu, đăng xuất).
+- **Bảng điều khiển:** số thiết bị online, lượt tắm hôm nay, tỷ lệ đạt, số lần vi phạm; bảng thiết bị (bấm để mở giám sát) và lượt tắm gần đây.
+- **Vận hành:** Giám sát & điều khiển, Lượt tắm, Thẻ & người tắm (admin).
+- **Quản trị (admin):** Site & phòng tắm, Tài khoản, Thiết bị, Nhật ký, Nạp firmware.
+Mỗi trang có địa chỉ riêng (`/#dash`, `/#mon`, `/#shower`, `/#sites`...), tải lại trang vẫn ở đúng chỗ.
+
 ## Site, khu và phòng tắm
 Quản trị → **Site, khu và phòng tắm**:
 1. Thêm site (vd "Trại 1", có địa chỉ).
@@ -55,17 +62,17 @@ Lưu ý:
 ### Quên mật khẩu admin
     docker compose exec backend node cli.js reset-password admin MatKhauMoi123
 
-## Nạp firmware ngay trên web (tab "Nạp firmware", chỉ admin)
+## Nạp firmware ngay trên web (menu "Nạp firmware", chỉ admin)
 Hỗ trợ **ESP32, ESP32-S2, ESP32-S3 và ESP32-C3**. Trang tự nhận dạng chip, dung lượng flash và PSRAM, rồi chọn đúng bản dựng.
 
 1. Cắm board vào máy đang mở trang web bằng cáp USB (có dữ liệu).
-2. Mở tab **Nạp firmware** → *Chọn cổng và kết nối*. Trang hiện chip, flash, PSRAM, MAC.
+2. Mở menu **Nạp firmware** → *Chọn cổng và kết nối*. Trang hiện chip, flash, PSRAM, MAC.
 3. Chọn nguồn firmware:
    - **Firmware demo có sẵn:** kiểm tra lại "Loại board" (tự chọn theo chip), chọn demo, điền WiFi, địa chỉ server, ID thiết bị, chân LED/relay.
    - **File .bin của bạn:** chọn một hoặc nhiều file. Trang tự đoán loại file (ảnh gộp, bootloader, partitions, app) từ nội dung và tên file rồi điền địa chỉ theo chip. Địa chỉ sửa được, phải chia hết cho 0x1000.
 4. Bấm *Nạp firmware*. Ngoài ra có nút *Khởi động lại board* và *Xóa toàn bộ flash*.
 
-WiFi, địa chỉ server, token, ID thiết bị được ghi vào phân vùng `hubcfg` trong flash khi nạp demo, nên **không cần sửa code hay biên dịch lại**. Board khởi động xong sẽ tự xuất hiện ở tab Giám sát, kèm loại chip và firmware.
+WiFi, địa chỉ server, token, ID thiết bị được ghi vào phân vùng `hubcfg` trong flash khi nạp demo, nên **không cần sửa code hay biên dịch lại**. Board khởi động xong sẽ tự xuất hiện ở trang Giám sát & điều khiển, kèm loại chip và firmware.
 
 Các lớp bảo vệ khi nạp:
 - Kiểm tra SHA-256 của demo trước khi nạp.
@@ -141,7 +148,7 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 - **Công tắc lưu lượng:** giữ = nước đang chảy; **số giây giữ = lượng nước**. Chỉ tính khi ô đó đang có người.
 - Mặc định cần đạt 10 giây; giữ công tắc nước quá 2 giây khi không có người → loa đọc "Ô tắm số N. Bạn tắm chưa đạt, yêu cầu tắm lại" và xóa số giây đã tính. Đạt → "Ô tắm số N. Bạn đã tắm đạt yêu cầu". Nhiều ô cùng lúc thì loa đọc lần lượt. Không nước, không người 30 giây → ô kết thúc lượt.
 - **Thông báo:** ô chuyển KHÔNG ĐẠT, hết lượt và quẹt thẻ cửa khu sạch được gửi về Hub để báo lên app. Cửa khu sạch ở bản demo được **mô phỏng**: lệnh Serial `cua <uid>` hoặc ô "Mô phỏng quẹt thẻ cửa khu sạch" trên trang Hub. Thẻ có lượt ĐẠT trong 15 phút (cài được) và chưa dùng thì được mở (loa "đã nhận thẻ"), ngược lại bị từ chối (loa "tắm chưa đạt"). Bản thật: bộ trung tâm S3 điều khiển chốt cửa (sơ đồ `so_do_s3_trung_tam_cua`).
-- **Cài đặt mốc trên trang Hub** (tab Thiết bị → "Cài đặt mốc ô tắm", hiện khi chọn thiết bị chạy demo này): lượng nước cần đạt (1–500 s), ngưỡng xả nước khi không có người (0,5–60 s), thời gian không người + không nước để kết thúc lượt và reset ô (5–600 s), nhắc lại "tắm chưa đạt" (3–120 s), nhắc lại "quẹt thẻ" (3–120 s). Board lưu vào flash, giữ sau khi khởi động lại, và gửi giá trị đang dùng trong telemetry `cfg`.
+- **Cài đặt mốc trên trang Hub** (trang Giám sát & điều khiển → "Cài đặt mốc ô tắm", hiện khi chọn thiết bị chạy demo này): lượng nước cần đạt (1–500 s), ngưỡng xả nước khi không có người (0,5–60 s), thời gian không người + không nước để kết thúc lượt và reset ô (5–600 s), nhắc lại "tắm chưa đạt" (3–120 s), nhắc lại "quẹt thẻ" (3–120 s). Board lưu vào flash, giữ sau khi khởi động lại, và gửi giá trị đang dùng trong telemetry `cfg`.
 - **OLED:** dòng 1 mức cần đạt và HUB khi đã nối server; 3 dòng sau mỗi dòng 2 ô, dạng `3*~ 6.4` (số ô, `*` có người, `~` nước chảy, số giây đã tính; `DAT`, `LOI` nhấp nháy khi không đạt, `--` khi chờ).
 - LED RGB onboard: đỏ = có ô không đạt, tím = vừa có ô đạt, xanh dương = có ô đang tắm, xanh lá = có người, trắng nhạt = chờ.
 - **Thẻ RFID:** người vào ô chạm thẻ (vòng tay Mifare/NTAG 13.56 MHz) vào đầu đọc của ô → loa đọc "Ô tắm số N. Đã nhận thẻ, mời bạn bắt đầu tắm". **Chưa quẹt thẻ thì nước không được tính**, loa nhắc "Vui lòng quẹt thẻ trước khi tắm" mỗi 8 giây. Người khác quẹt thẻ vào ô → chốt lượt của người trước. Ô không gắn đầu đọc thì chạy như cũ.
@@ -182,9 +189,9 @@ Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub
 
 **Cài đặt lần đầu** (Serial Monitor 115200, mỗi lệnh lưu flash rồi tự khởi động lại):
 1. Nạp `07_shower_gateway_s3` cho S3 trên trang "Nạp firmware" (nhập WiFi + server như thường). Gõ `khoa <khóa phòng 8-63 ký tự>`, `phong <số phòng>`, nếu có 2 cửa (Nam/Nữ) thì `socua 2`.
-2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Trạm xà phòng: `vaitro xaphong` và `so <số trạm, vd 10>`. Hai cửa: ô thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`. Các mục số ô, nhóm, radar, phao, xung/lít cũng cài được trên trang Hub (khung "Cài node C3" trong thẻ Điều khiển khi chọn bộ trung tâm S3) khi node đang online; khóa phòng, số phòng và vai trò chỉ cài qua Serial.
+2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Trạm xà phòng: `vaitro xaphong` và `so <số trạm, vd 10>`. Hai cửa: ô thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`. Các mục số ô, nhóm, radar, phao, xung/lít cũng cài được trên trang Hub (khung "Cài node C3" ở trang Giám sát & điều khiển khi chọn bộ trung tâm S3) khi node đang online; khóa phòng, số phòng và vai trò chỉ cài qua Serial.
 3. C3 tự dò kênh và kết nối S3 (LED nháy nhanh = chưa kết nối). Gõ `status` trên S3 để xem danh sách node.
-4. Gán S3 vào phòng trên trang Hub. Mốc cài đặt (lít, xà phòng, cửa, âm lượng...) hiện trong tab Giám sát → "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3. Có nút mở cửa, đổi chế độ cửa (tự động / luôn mở / khóa) và mồi bơm xà phòng.
+4. Gán S3 vào phòng trên trang Hub. Mốc cài đặt (lít, xà phòng, cửa, âm lượng...) hiện ở trang Giám sát & điều khiển → "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3. Có nút mở cửa, đổi chế độ cửa (tự động / luôn mở / khóa) và mồi bơm xà phòng.
 
 Thử không cần cảm biến (gõ trên C3): `the AABBCCDD` (giả lập quẹt thẻ), `gia nguoi 1`, `gia nuoc 12` (L/phút), `gia muc 1`, `gia tat`. Trên S3: `cua AABBCCDD [1|2]`, `xp AABBCCDD` (ghi thẻ đã phun), `play 4 3`.
 

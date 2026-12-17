@@ -5,16 +5,79 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESP32-S3 Hub</title>
 <style>
-  :root { --bg:#f5f6f8; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e3e7ee; --accent:#2563eb; --ok:#16a34a; --err:#dc2626; }
+  :root { --bg:#f3f5f9; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e4e8ef; --accent:#2563eb; --accent-soft:#e8efff; --ok:#16a34a; --ok-soft:#e7f7ed; --err:#dc2626; --err-soft:#fdecec; --warn:#d97706; --warn-soft:#fdf3e3;
+    --side:#111827; --side-text:#cbd5e1; --side-muted:#6b7280; --side-hover:#1f2937; --side-w:240px; --top-h:60px; --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06) }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#12161d; --card:#1b212b; --text:#e7ebf2; --muted:#93a0b3; --line:#2a3340; --accent:#60a5fa; --ok:#4ade80; --err:#f87171; }
+    :root { --bg:#0f141b; --card:#171d26; --text:#e7ebf2; --muted:#93a0b3; --line:#263040; --accent:#60a5fa; --accent-soft:#1b2a44; --ok:#4ade80; --ok-soft:#173225; --err:#f87171; --err-soft:#3a1d1d; --warn:#fbbf24; --warn-soft:#3a2e15;
+      --side:#0b0f15; --side-hover:#161d28; --shadow:none }
   }
   * { box-sizing:border-box }
   [hidden] { display:none !important }
-  body { margin:0; font:15px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--text); padding:20px; max-width:1000px; margin-inline:auto }
-  h1 { font-size:20px; margin:0 }
-  h2 { font-size:15px; margin:0 0 12px }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  body { margin:0; font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text) }
+  a { color:var(--accent); text-decoration:none }
+  h1 { font-size:18px; margin:0; font-weight:650 }
+  h2 { font-size:15px; margin:0 0 14px; font-weight:650 }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:18px; box-shadow:var(--shadow) }
+  .card > h2:first-child, .card-h h2 { padding-bottom:12px; margin:-2px -20px 14px; padding-inline:20px; border-bottom:1px solid var(--line) }
+  .card-h { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:-2px -20px 14px; padding:0 20px 12px; border-bottom:1px solid var(--line) }
+  .card-h h2 { margin:0; padding:0; border:0 }
+  .sub { border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-top:14px; background:var(--bg) }
+  .sub > b { display:block; margin-bottom:10px }
+  /* ---- bố cục quản trị: menu trái + thanh trên ---- */
+  .layout { display:flex; min-height:100vh }
+  .side { position:fixed; inset:0 auto 0 0; width:var(--side-w); background:var(--side); color:var(--side-text); display:flex; flex-direction:column; z-index:30; transition:transform .2s }
+  .brand { height:var(--top-h); display:flex; align-items:center; gap:10px; padding:0 20px; color:#fff; font-weight:700; font-size:16px; border-bottom:1px solid rgba(255,255,255,.06) }
+  .brand i { width:30px; height:30px; border-radius:8px; font-size:10px !important; letter-spacing:.02em; background:linear-gradient(135deg,#3b82f6,#06b6d4); display:grid; place-items:center; font-style:normal; font-size:13px }
+  .nav { flex:1; overflow-y:auto; padding:12px 10px }
+  .nav .grp { font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--side-muted); padding:14px 12px 6px }
+  .nav a { display:flex; align-items:center; gap:11px; padding:9px 12px; border-radius:8px; color:var(--side-text); cursor:pointer; margin-bottom:2px }
+  .nav a svg { width:18px; height:18px; flex:none; opacity:.85 }
+  .nav a:hover { background:var(--side-hover); color:#fff }
+  .nav a.on { background:#2563eb; color:#fff }
+  .nav a.on svg { opacity:1 }
+  .side-foot { padding:12px 20px; font-size:12px; color:var(--side-muted); border-top:1px solid rgba(255,255,255,.06) }
+  .side-foot a { color:var(--side-text) }
+  .main { flex:1; margin-left:var(--side-w); min-width:0; display:flex; flex-direction:column }
+  .top { position:sticky; top:0; z-index:20; height:var(--top-h); background:var(--card); border-bottom:1px solid var(--line); display:flex; align-items:center; gap:14px; padding:0 24px }
+  .top .crumb { font-size:12px; color:var(--muted) }
+  .pill { font-size:12px; padding:3px 10px; border-radius:20px; background:var(--ok-soft); color:var(--ok); white-space:nowrap }
+  .pill.off { background:var(--err-soft); color:var(--err) }
+  .user { position:relative }
+  .user > button { display:flex; align-items:center; gap:9px; background:transparent; color:var(--text); padding:4px 6px }
+  .avatar { width:32px; height:32px; border-radius:50%; background:var(--accent); color:#fff; display:grid; place-items:center; font-weight:700; font-size:13px }
+  .user .who { text-align:left; line-height:1.2 } .user .who small { color:var(--muted); display:block; font-size:11px }
+  .menu { position:absolute; right:0; top:calc(100% + 6px); background:var(--card); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.12); min-width:190px; padding:6px; z-index:40 }
+  .menu button, .menu a { display:block; width:100%; text-align:left; background:transparent; color:var(--text); border-radius:6px; padding:8px 10px }
+  .menu button:hover, .menu a:hover { background:var(--bg) }
+  .content { padding:24px; max-width:1400px; width:100%; margin:0 auto }
+  .page-h { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:18px }
+  .page-h h1 { font-size:22px }
+  .page-h p { margin:2px 0 0; color:var(--muted) }
+  #btnMenu { display:none; background:transparent; color:var(--text); font-size:20px; padding:4px 8px }
+  .scrim { display:none }
+  @media (max-width: 900px) {
+    .side { transform:translateX(-100%) } .side.open { transform:none }
+    .main { margin-left:0 } #btnMenu { display:block }
+    .scrim.show { display:block; position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:25 }
+    .content { padding:16px } .top { padding:0 12px } .user .who { display:none }
+  }
+  /* thẻ số liệu */
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:16px; margin-bottom:18px }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; display:flex; gap:14px; align-items:center; box-shadow:var(--shadow) }
+  .kpi .ic { width:44px; height:44px; border-radius:10px; display:grid; place-items:center; flex:none }
+  .kpi .ic svg { width:22px; height:22px }
+  .kpi small { color:var(--muted); display:block } .kpi b { font-size:24px; line-height:1.2 } .kpi em { font-style:normal; font-size:12px; color:var(--muted); display:block }
+  .ic.blue { background:var(--accent-soft); color:var(--accent) } .ic.green { background:var(--ok-soft); color:var(--ok) }
+  .ic.red { background:var(--err-soft); color:var(--err) } .ic.amber { background:var(--warn-soft); color:var(--warn) }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:18px } .cols > .card { margin-bottom:0 }
+  @media (max-width: 1100px) { .cols { grid-template-columns:1fr } }
+  .badge { font-size:12px; padding:2px 9px; border-radius:20px; white-space:nowrap; display:inline-block }
+  .b-ok { background:var(--ok-soft); color:var(--ok) } .b-err { background:var(--err-soft); color:var(--err) } .b-mut { background:var(--bg); color:var(--muted); border:1px solid var(--line) }
+  .cfg-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:12px 18px; margin-top:8px }
+  .cfg-grid label { font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:4px; justify-content:flex-end }
+  .cfg-grid label input { width:120px !important; color:var(--text) }
+  .res-dat, .res-khong_dat, .res-chua_dat { white-space:nowrap }
+  tr.click { cursor:pointer } tr.click:hover td { background:var(--bg) }
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center }
   .sp { margin-left:auto }
   select, input, button { font:inherit; padding:7px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text) }
@@ -23,23 +86,27 @@
   button.sec { background:transparent; color:var(--text); border:1px solid var(--line) }
   button.danger { background:var(--err) }
   button.sm { padding:3px 9px; font-size:13px }
-  .tabs button { background:transparent; color:var(--muted); border:0; border-bottom:2px solid transparent; border-radius:0 }
-  .tabs button.on { color:var(--text); border-bottom-color:var(--accent) }
   .dot { width:10px; height:10px; border-radius:50%; background:var(--err); display:inline-block }
   .dot.on { background:var(--ok) }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px }
-  .stat { border:1px solid var(--line); border-radius:8px; padding:10px 12px }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px }
+  .stat { border:1px solid var(--line); border-radius:10px; padding:10px 14px; background:var(--bg) }
   .stat small { color:var(--muted); display:block }
   .stat b { font-size:20px }
   canvas { width:100%; height:180px; display:block }
   table { width:100%; border-collapse:collapse; font-size:13px }
-  td, th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:middle }
+  td, th { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:middle }
+  th { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; background:var(--bg) }
+  tbody tr:last-child td { border-bottom:0 }
   .tbl { overflow-x:auto }
   .muted { color:var(--muted) }
   .err { color:var(--err); font-size:13px }
   .tag { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line) }
-  .login { max-width:340px; margin:12vh auto 0 }
-  .login input { width:100%; margin-bottom:10px }
+  .login-wrap { min-height:100vh; display:grid; place-items:center; background:linear-gradient(135deg,#111827 0%,#1e3a8a 100%); padding:20px }
+  .login { width:100%; max-width:380px }
+  .login .card { padding:28px 28px 18px; box-shadow:0 20px 50px rgba(0,0,0,.3) }
+  .login .brand { color:var(--text); padding:0; height:auto; border:0; margin-bottom:6px; font-size:20px }
+  .login input { width:100%; margin-bottom:12px; padding:10px 12px }
+  .login button { padding:10px }
   .prog { height:8px; background:var(--line); border-radius:4px; overflow:hidden; margin:10px 0 }
   .prog i { display:block; height:100%; width:0; background:var(--accent); transition:width .15s }
   pre.log { max-height:220px; overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; white-space:pre-wrap; margin:0 }
@@ -59,9 +126,10 @@
 <body>
 
 <!-- ===== Đăng nhập ===== -->
-<div id="loginView" class="login" hidden>
+<div id="loginView" class="login-wrap" hidden><div class="login">
   <div class="card">
-    <h1 style="margin-bottom:14px">ESP32-S3 Hub</h1>
+    <div class="brand"><i style="color:#fff">HUB</i> ESP32 Hub</div>
+    <p class="muted" style="margin:0 0 18px">Đăng nhập trang quản trị hệ thống tắm</p>
     <form id="loginForm">
       <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" required>
       <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
@@ -69,18 +137,39 @@
       <p class="err" id="loginErr"></p>
     </form>
   </div>
-</div>
+</div></div>
 
 <!-- ===== Ứng dụng ===== -->
 <div id="app" hidden>
-  <div class="row" style="margin-bottom:12px">
-    <h1>ESP32-S3 Hub</h1>
-    <span class="muted" id="wsState" style="font-size:13px"></span>
-    <span class="sp muted" id="who"></span>
-    <a class="sm" href="/app.html" title="App điện thoại (PWA): thông báo, lượt tắm theo site">📱 App</a>
-    <button class="sec sm" id="btnPw">Đổi mật khẩu</button>
-    <button class="sec sm" id="btnOut">Đăng xuất</button>
-  </div>
+<div class="layout">
+  <aside class="side" id="side">
+    <div class="brand"><i>HUB</i> ESP32 Hub</div>
+    <nav class="nav" id="nav">
+      <div class="grp">Tổng quan</div>
+      <a data-view="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Bảng điều khiển</span></a>
+      <div class="grp">Vận hành</div>
+      <a data-view="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg><span>Giám sát &amp; điều khiển</span></a>
+      <a data-view="shower"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h9a5 5 0 0 1 5 5v1"/><path d="M14 10h8"/><path d="M15 14v1M18 14v2M21 14v1M16 18v1M20 18v1M18 20v1"/><path d="M4 4v17"/></svg><span>Lượt tắm</span></a>
+      <a data-view="people" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Thẻ &amp; người tắm</span></a>
+      <div class="grp" data-admin>Quản trị</div>
+      <a data-view="sites" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg><span>Site &amp; phòng tắm</span></a>
+      <a data-view="users" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg><span>Tài khoản</span></a>
+      <a data-view="devs" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M2 9a14 14 0 0 1 20 0"/></svg><span>Thiết bị</span></a>
+      <a data-view="audit" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Nhật ký</span></a>
+      <a data-view="flash" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Nạp firmware</span></a>
+    </nav>
+    <div class="side-foot"><a href="/app.html">📱 Mở app điện thoại</a></div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main">
+    <header class="top">
+      <button id="btnMenu" aria-label="Menu">☰</button>
+      <div><div class="crumb" id="crumb">Tổng quan</div><h1 id="pageTitle">Bảng điều khiển</h1></div>
+      <span class="sp pill off" id="wsState">đang kết nối…</span>
+      <div class="user"><button id="btnUser" type="button"><span class="avatar" id="avatar">A</span><span class="who"><span id="whoName"></span><small id="who"></small></span> ▾</button>
+        <div class="menu" id="userMenu" hidden><a href="/app.html">📱 App điện thoại</a><button class="sec" id="btnPw">Đổi mật khẩu</button><button class="sec" id="btnOut">Đăng xuất</button></div></div>
+    </header>
+    <main class="content">
 
   <div class="card" id="pwCard" hidden>
     <h2>Đổi mật khẩu</h2>
@@ -92,31 +181,44 @@
     </div>
   </div>
 
-  <div class="tabs row" style="gap:4px;margin-bottom:12px">
-    <button id="tabMon" class="on">Giám sát</button>
-    <button id="tabShower">Lượt tắm</button>
-    <button id="tabFlash" hidden>Nạp firmware</button>
-    <button id="tabAdmin" hidden>Quản trị</button>
+  <!-- ----- Bảng điều khiển ----- -->
+  <div id="viewDash">
+    <div class="kpis">
+      <div class="kpi"><div class="ic blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M2 9a14 14 0 0 1 20 0"/></svg></div><div><small>Thiết bị online</small><b id="kDev">–</b><em id="kDevSub"></em></div></div>
+      <div class="kpi"><div class="ic green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h9a5 5 0 0 1 5 5v1"/><path d="M14 10h8"/><path d="M15 14v1M18 14v2M21 14v1M16 18v1M20 18v1M18 20v1"/><path d="M4 4v17"/></svg></div><div><small>Lượt tắm hôm nay</small><b id="kSes">–</b><em id="kSesSub"></em></div></div>
+      <div class="kpi"><div class="ic amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></div><div><small>Tỷ lệ đạt hôm nay</small><b id="kRate">–</b><em id="kRateSub"></em></div></div>
+      <div class="kpi"><div class="ic red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></div><div><small>Lần vi phạm hôm nay</small><b id="kFail">–</b><em>xả nước khi không có người</em></div></div>
+    </div>
+    <div class="cols">
+      <div class="card">
+        <div class="card-h"><h2>Thiết bị</h2><span class="sp muted" style="font-size:12px">Bấm một dòng để mở giám sát</span></div>
+        <div class="tbl"><table><thead><tr><th>Thiết bị</th><th>Trạng thái</th><th>Firmware</th><th>Lần cuối</th></tr></thead><tbody id="dDevs"></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Lượt tắm gần đây</h2><a class="sp" data-go="shower" style="font-size:13px;cursor:pointer">Xem tất cả →</a></div>
+        <div class="tbl"><table><thead><tr><th>Giờ</th><th>Người tắm</th><th>Nơi</th><th>Kết quả</th></tr></thead><tbody id="dSes"></tbody></table></div>
+      </div>
+    </div>
   </div>
 
   <!-- ----- Giám sát ----- -->
   <div id="viewMon">
     <div class="card row">
-      <label>Thiết bị:</label>
-      <select id="devSel"></select>
+      <label><b>Thiết bị</b></label>
+      <select id="devSel" style="min-width:220px"></select>
       <span><span class="dot" id="devDot"></span> <span id="devText">offline</span></span>
       <span class="muted" id="lastSeen"></span>
       <span class="muted" id="devFw"></span>
     </div>
 
     <div class="card">
-      <h2>Dữ liệu từ ESP32 (ESP32 → Server)</h2>
+      <h2>Dữ liệu thời gian thực</h2>
       <div class="grid" id="stats"></div>
       <canvas id="chart" width="900" height="180" style="margin-top:14px"></canvas>
     </div>
 
     <div class="card" id="ctrlCard">
-      <h2>Điều khiển (Server → ESP32)</h2>
+      <h2>Điều khiển thiết bị</h2>
       <div class="row" style="margin-bottom:10px">
         <button class="sec" data-cmd="reboot">Khởi động lại</button>
       </div>
@@ -132,9 +234,9 @@
         <select id="showerStall" style="width:auto"><option value="0">Tất cả ô</option></select>
         <button class="sec" id="btnShowerReset">Reset lượt tắm</button>
       </div>
-      <div id="showerCfg" style="display:none;margin-bottom:10px;border:1px solid var(--line,#ddd);border-radius:8px;padding:10px">
+      <div id="showerCfg" class="sub" style="display:none;margin-bottom:14px">
         <b>Cài đặt mốc ô tắm</b> <small class="muted">(áp dụng cho mọi ô của thiết bị này, lưu trên board)</small>
-        <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:10px">
+        <div class="cfg-grid">
           <label>Lượng nước cần đạt (giây)<br><input type="number" data-cfg="target_s" min="1" max="500" step="0.5" style="width:90px"></label>
           <label>Lượng nước cần đạt (lít)<br><input type="number" data-cfg="target_l" min="1" max="200" step="0.5" style="width:90px"></label>
           <label>Xả nước khi không có người quá (giây) thì KHÔNG ĐẠT<br><input type="number" data-cfg="nopres_s" min="0.5" max="60" step="0.5" style="width:90px"></label>
@@ -281,13 +383,17 @@
       </div>
       <div class="tbl"><table><thead><tr><th>Vào</th><th>Ra</th><th>Người tắm</th><th>Mã thẻ</th><th>Thiết bị</th><th>Ô</th><th>Kết quả</th><th>Nước</th><th>Vi phạm</th></tr></thead><tbody id="shRows"></tbody></table></div>
     </div>
+  </div>
+
+  <!-- ----- Thẻ & người tắm ----- -->
+  <div id="viewPeople" hidden>
     <div id="shAdmin" hidden>
       <div class="card">
-        <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Thẻ vừa quẹt</h2><span class="muted" style="font-size:13px">Quẹt thẻ mới ở đầu đọc bất kỳ rồi bấm "Gán tên"</span></div>
+        <div class="card-h"><h2>Thẻ vừa quẹt</h2><span class="muted" style="font-size:13px">Quẹt thẻ mới ở đầu đọc bất kỳ rồi bấm "Gán tên"</span></div>
         <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Thiết bị</th><th>Ô</th><th>Mã thẻ</th><th>Người</th><th></th></tr></thead><tbody id="shTaps"></tbody></table></div>
       </div>
       <div class="card">
-        <h2>Người dùng thẻ</h2>
+        <h2>Người tắm (thẻ RFID)</h2>
         <div class="row" style="margin-bottom:10px">
           <input id="pfUid" placeholder="Mã thẻ (vd 04A1B2C3)" style="width:180px" autocomplete="off">
           <input id="pfName" placeholder="Họ tên" style="width:200px" autocomplete="off">
@@ -302,9 +408,9 @@
   </div>
 
   <div id="viewAdmin" hidden>
-    <div class="card">
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Site, khu và phòng tắm</h2>
-        <span class="muted" style="font-size:13px">Mỗi phòng tắm gán một bộ trung tâm (thiết bị) ở bảng Thiết bị bên dưới</span></div>
+    <div class="card" data-sub="sites">
+      <div class="card-h"><h2>Site, khu và phòng tắm</h2>
+        <span class="muted" style="font-size:13px">Mỗi phòng tắm gán một bộ trung tâm (thiết bị) ở trang Thiết bị</span></div>
       <div class="row" style="margin-bottom:12px">
         <input id="siteName" placeholder="Tên site mới, vd Trại 1" style="width:200px">
         <input id="siteAddr" placeholder="Địa chỉ (tùy chọn)" style="width:240px">
@@ -313,12 +419,12 @@
       <div id="siteList"></div>
     </div>
 
-    <div class="card">
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Người dùng</h2><button class="sm sp" id="btnNewUser">+ Thêm người dùng</button></div>
+    <div class="card" data-sub="users">
+      <div class="card-h"><h2>Tài khoản đăng nhập</h2><button class="sm sp" id="btnNewUser">+ Thêm tài khoản</button></div>
       <div class="tbl"><table><thead><tr><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Site / thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </div>
 
-    <div class="card" id="userForm" hidden>
+    <div class="card" id="userForm" data-sub="users" hidden>
       <h2 id="ufTitle">Thêm người dùng</h2>
       <div class="row" style="margin-bottom:10px">
         <input id="ufName" placeholder="Tên đăng nhập" autocomplete="off">
@@ -339,16 +445,19 @@
       <div class="row"><button id="ufSave">Lưu</button><button class="sec" id="ufCancel">Hủy</button><span class="err" id="ufMsg"></span></div>
     </div>
 
-    <div class="card">
+    <div class="card" data-sub="devs">
       <h2>Thiết bị</h2>
       <div class="tbl"><table><thead><tr><th>ID</th><th>Tên hiển thị</th><th>Phòng tắm</th><th>Chip / firmware</th><th>Trạng thái</th><th>Lần cuối</th><th></th></tr></thead><tbody id="devAdmin"></tbody></table></div>
     </div>
 
-    <div class="card">
-      <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Nhật ký hoạt động</h2><button class="sec sm sp" id="btnAudit">Làm mới</button></div>
+    <div class="card" data-sub="audit">
+      <div class="card-h"><h2>Nhật ký hoạt động</h2><button class="sec sm sp" id="btnAudit">Làm mới</button></div>
       <div class="tbl"><table><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Chi tiết</th><th>IP</th></tr></thead><tbody id="audit"></tbody></table></div>
     </div>
   </div>
+    </main>
+  </div>
+</div>
 </div>
 
 <script>
@@ -377,10 +486,8 @@ function showLogin() {
 }
 function showApp() {
   $('loginView').hidden = true; $('app').hidden = false;
-  $('who').textContent = `${me.username} · ${ROLE[me.role]}`;
-  $('tabAdmin').hidden = me.role !== 'admin'; $('tabFlash').hidden = me.role !== 'admin';
-  $('ctrlCard').hidden = me.role === 'viewer';
-  switchTab('mon');
+  applyRole();
+  switchTab(VIEWS[location.hash.slice(1)] && (!VIEWS[location.hash.slice(1)].admin || me.role === 'admin') ? location.hash.slice(1) : 'dash');
   wantWs = true; connectWs(); loadDevices();
   loadPeople().catch(() => {});
 }
@@ -392,27 +499,76 @@ $('loginForm').onsubmit = async e => {
   } catch (err) { $('loginErr').textContent = err.message; }
 };
 $('btnOut').onclick = async () => { try { await api('/api/auth/logout', 'POST', {}); } catch {} showLogin(); };
-$('btnPw').onclick = () => { $('pwCard').hidden = !$('pwCard').hidden; $('pwMsg').textContent = ''; };
+$('btnPw').onclick = () => { $('userMenu').hidden = true; $('pwCard').hidden = !$('pwCard').hidden; $('pwMsg').textContent = ''; if (!$('pwCard').hidden) $('pwOld').focus(); };
+$('btnUser').onclick = e => { e.stopPropagation(); $('userMenu').hidden = !$('userMenu').hidden; };
+document.addEventListener('click', e => { if (!e.target.closest('.user')) $('userMenu').hidden = true; });
+const sideOpen = on => { $('side').classList.toggle('open', on); $('scrim').classList.toggle('show', on); };
+$('btnMenu').onclick = () => sideOpen(true);
+$('scrim').onclick = () => sideOpen(false);
+function applyRole() {
+  $('whoName').textContent = me.username; $('who').textContent = ROLE[me.role];
+  $('avatar').textContent = (me.username || '?').slice(0, 1).toUpperCase();
+  document.querySelectorAll('#nav [data-admin]').forEach(a => a.hidden = me.role !== 'admin');
+  $('ctrlCard').hidden = me.role === 'viewer';
+}
 $('pwSave').onclick = async () => {
   try {
     await api('/api/auth/password', 'POST', { old: $('pwOld').value, new: $('pwNew').value });
     $('pwOld').value = $('pwNew').value = ''; $('pwMsg').textContent = ''; $('pwCard').hidden = true; alert('Đã đổi mật khẩu');
   } catch (err) { $('pwMsg').textContent = err.message; }
 };
-let curTab = 'mon';
+// Các trang: view = khung nội dung, sub = nhóm thẻ trong trang Quản trị
+const VIEWS = {
+  dash:   { view: 'viewDash', title: 'Bảng điều khiển', crumb: 'Tổng quan', load: () => loadDash() },
+  mon:    { view: 'viewMon', title: 'Giám sát & điều khiển', crumb: 'Vận hành' },
+  shower: { view: 'viewShower', title: 'Lượt tắm', crumb: 'Vận hành', load: () => loadShower() },
+  people: { view: 'viewPeople', title: 'Thẻ & người tắm', crumb: 'Vận hành', admin: true, load: () => loadShower() },
+  sites:  { view: 'viewAdmin', sub: 'sites', title: 'Site & phòng tắm', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
+  users:  { view: 'viewAdmin', sub: 'users', title: 'Tài khoản', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
+  devs:   { view: 'viewAdmin', sub: 'devs', title: 'Thiết bị', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
+  audit:  { view: 'viewAdmin', sub: 'audit', title: 'Nhật ký hoạt động', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
+  flash:  { view: 'viewFlash', title: 'Nạp firmware', crumb: 'Quản trị', admin: true, load: () => initFlash() },
+};
+let curTab = 'dash';
 function switchTab(t) {
-  curTab = t;
-  $('viewMon').hidden = t !== 'mon'; $('viewAdmin').hidden = t !== 'admin'; $('viewFlash').hidden = t !== 'flash'; $('viewShower').hidden = t !== 'shower';
-  $('tabMon').className = t === 'mon' ? 'on' : ''; $('tabAdmin').className = t === 'admin' ? 'on' : ''; $('tabFlash').className = t === 'flash' ? 'on' : '';
-  $('tabShower').className = t === 'shower' ? 'on' : '';
-  if (t === 'admin') loadAdmin();
-  if (t === 'shower') loadShower();
-  if (t === 'flash') initFlash();
+  const v = VIEWS[t] || VIEWS.dash; curTab = t;
+  for (const x of new Set(Object.values(VIEWS).map(x => x.view))) $(x).hidden = x !== v.view;
+  if (v.sub) document.querySelectorAll('#viewAdmin [data-sub]').forEach(c => { if (c.id !== 'userForm') c.hidden = c.dataset.sub !== v.sub; else if (v.sub !== 'users') c.hidden = true; });
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.view === t));
+  $('pageTitle').textContent = v.title; $('crumb').textContent = v.crumb; document.title = v.title + ' · ESP32 Hub';
+  if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+  sideOpen(false);
+  if (v.load) Promise.resolve(v.load()).catch(e => console.warn(e));
 }
-$('tabMon').onclick = () => switchTab('mon');
-$('tabFlash').onclick = () => switchTab('flash');
-$('tabAdmin').onclick = () => switchTab('admin');
-$('tabShower').onclick = () => switchTab('shower');
+$('nav').onclick = e => { const a = e.target.closest('a[data-view]'); if (a) switchTab(a.dataset.view); };
+document.addEventListener('click', e => { const a = e.target.closest('[data-go]'); if (a) switchTab(a.dataset.go); });
+window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (me && VIEWS[t] && t !== curTab && (!VIEWS[t].admin || me.role === 'admin')) switchTab(t); });
+
+/* ---------- Bảng điều khiển ---------- */
+async function loadDash() {
+  if (!devList.length) devList = await api('/api/devices').catch(() => []);
+  renderDashDevs();
+  const d = today();
+  const [rows, sum] = await Promise.all([api('/api/shower/sessions?limit=8'), api(`/api/shower/summary?from=${d}&to=${d}`)]);
+  const n = sum.reduce((a, r) => a + r.sessions, 0), ok = sum.reduce((a, r) => a + r.passed, 0), f = sum.reduce((a, r) => a + (r.fails || 0), 0);
+  $('kSes').textContent = n; $('kSesSub').textContent = sum.length ? sum.length + ' người' : 'chưa có lượt nào';
+  $('kRate').textContent = n ? Math.round(ok * 100 / n) + '%' : '–'; $('kRateSub').textContent = n ? `${ok}/${n} lượt đạt` : '';
+  $('kFail').textContent = f;
+  $('dSes').innerHTML = rows.map(r => `<tr><td style="white-space:nowrap">${esc(new Date(r.ended_at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }))}</td>
+    <td>${esc(r.person_name || (r.card_uid ? 'Thẻ ' + r.card_uid : 'Không quẹt thẻ'))}</td><td class="muted">${esc(r.place || r.device_id)} · ô ${esc(r.stall)}</td>
+    <td><span class="badge ${r.result === 'dat' ? 'b-ok' : r.result === 'khong_dat' ? 'b-err' : 'b-mut'}">${esc(RESULT_VI[r.result] || r.result)}</span></td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có lượt tắm nào</td></tr>';
+}
+function renderDashDevs() {
+  if (!$('dDevs')) return;
+  const on = devList.filter(d => online.has(d.id)).length;
+  $('kDev').textContent = `${on}/${devList.length}`; $('kDevSub').textContent = devList.length - on ? `${devList.length - on} thiết bị mất kết nối` : devList.length ? 'tất cả đang hoạt động' : 'chưa có thiết bị';
+  $('dDevs').innerHTML = devList.map(d => `<tr class="click" data-dev="${esc(d.id)}"><td><b>${esc(d.name || d.id)}</b>${d.name ? `<div class="muted" style="font-size:12px">${esc(d.id)}</div>` : ''}</td>
+    <td>${online.has(d.id) ? '<span class="badge b-ok">● Online</span>' : '<span class="badge b-err">● Offline</span>'}</td>
+    <td class="muted">${esc(d.info && d.info.fw ? d.info.fw + ' ' + (d.info.fw_ver || '') : '—')}</td><td class="muted" style="white-space:nowrap">${fmt(d.last_seen)}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có thiết bị nào</td></tr>';
+}
+$('dDevs').onclick = e => { const tr = e.target.closest('[data-dev]'); if (!tr) return; $('devSel').value = tr.dataset.dev; selectDevice(tr.dataset.dev); switchTab('mon'); };
 
 /* ---------- Giám sát ---------- */
 async function loadDevices() {
@@ -450,6 +606,7 @@ function updateOnline() {
   const on = current && online.has(current);
   $('devDot').className = 'dot' + (on ? ' on' : '');
   $('devText').textContent = on ? 'online' : 'offline';
+  if (curTab === 'dash') renderDashDevs();
 }
 const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], heap:['Heap trống','KB'], psram:['PSRAM trống','KB'], uptime:['Uptime','s'], relay:['Relay',''],
   // demo shower-control (1 ô tắm)
@@ -602,13 +759,13 @@ $('btnShowerReset').onclick = () => cmd('shower_reset', { stall: parseInt($('sho
 function connectWs() {
   if (ws && ws.readyState <= 1) return;
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/ui');
-  ws.onopen = () => { $('wsState').textContent = '· realtime'; };
+  ws.onopen = () => { $('wsState').textContent = '● Realtime'; $('wsState').classList.remove('off'); };
   ws.onclose = () => {
-    $('wsState').textContent = '· mất kết nối…';
+    $('wsState').textContent = '● Mất kết nối…'; $('wsState').classList.add('off');
     if (!wantWs) return;
     setTimeout(async () => {
       if (!wantWs) return;
-      try { me = await api('/api/auth/me'); $('who').textContent = `${me.username} · ${ROLE[me.role]}`; $('tabAdmin').hidden = me.role !== 'admin'; $('tabFlash').hidden = me.role !== 'admin'; $('ctrlCard').hidden = me.role === 'viewer'; connectWs(); loadDevices(); }
+      try { me = await api('/api/auth/me'); applyRole(); connectWs(); loadDevices(); }
       catch (e) { if (wantWs) setTimeout(connectWs, 3000); }
     }, 1500);
   };
@@ -624,8 +781,8 @@ function connectWs() {
       $('lastSeen').textContent = 'Lần cuối: ' + fmt(m.ts);
     }
     else if (m.type === 'command_update' && m.device_id === current) upsertCmd(m);
-    else if (m.type === 'shower_session' && curTab === 'shower') loadShowerData();
-    else if (m.type === 'card_tap') { shTaps.unshift(m); shTaps.length = Math.min(shTaps.length, 50); if (curTab === 'shower') renderTaps(); }
+    else if (m.type === 'shower_session') { if (curTab === 'shower') loadShowerData(); if (curTab === 'dash') loadDash().catch(() => {}); }
+    else if (m.type === 'card_tap') { shTaps.unshift(m); shTaps.length = Math.min(shTaps.length, 50); if (curTab === 'people') renderTaps(); }
   };
 }
 
