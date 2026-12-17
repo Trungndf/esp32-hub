@@ -11,3 +11,4 @@ node_modules/
 build/
 secrets.h
 firmware/tools/voice_gw/
+__pycache__/
