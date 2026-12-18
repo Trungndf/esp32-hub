@@ -1,0 +1,10 @@
+{
+ "id": "office-speaker",
+ "name": "Loa thông báo văn phòng (đọc câu do Hub soạn, hẹn giờ, theo sự kiện khu tắm)",
+ "version": "1.0.0",
+ "needsWifi": true,
+ "targets": [
+  "esp32s3-n16r8"
+ ],
+ "description": "Nối WiFi thẳng lên Hub, nhận lệnh phát câu thông báo (giọng Google do Hub tạo), tải về và lưu đệm trong flash. Âm lượng, tiếng chuông, giờ im lặng, lịch phát và câu đọc theo sự kiện khu tắm cài trên trang Hub mục \"Loa văn phòng\". Đấu nối: DAC PCM5102A BCK15 LCK16 DIN7, XSMT6 (SCK, FMT, FLT, DEMP nối GND), ngõ ra vào AUX amply; chân bật amply qua relay GPIO5; nút thử loa GPIO4 xuống GND. Chỉ cho ESP32-S3 N16R8."
+}

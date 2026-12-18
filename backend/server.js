@@ -108,6 +108,12 @@ const refreshUiPerms = () => { for (const c of uiClients) userFromToken(c.token)
 
 // ---------- Gửi lệnh xuống ESP32 ----------
 async function deliver(row) {
+  // Loa văn phòng: thông báo quá hạn (loa mất mạng lâu) thì bỏ, không phát muộn
+  if (row.command === 'spk_play' && row.payload && row.payload.exp < Date.now()) {
+    await pool.query("UPDATE commands SET status='expired' WHERE id=$1", [row.id]);
+    broadcast({ type: 'command_update', id: row.id, device_id: row.device_id, status: 'expired' }, row.device_id);
+    return false;
+  }
   const ws = devices.get(row.device_id);
   if (!ws || ws.readyState !== 1) return false;
   ws.send(JSON.stringify({ type: 'command', id: row.id, command: row.command, payload: row.payload }));
@@ -156,6 +162,17 @@ const COMMANDS = {
       out.pulses_per_l = Math.round(p.pulses_per_l * 10) / 10;
     }
     return Object.keys(out).length > 1 ? out : null;
+  },
+  // loa thông báo văn phòng (demo 08); phát câu thông báo qua /api/speaker/play
+  spk_stop:   () => ({}),
+  spk_test:   () => ({}),
+  spk_config: (p) => {
+    const out = {};
+    if (p.volume !== undefined) { if (!int(p.volume, 0, 100)) return null; out.volume = p.volume; }
+    if (p.chime !== undefined) { if (typeof p.chime !== 'boolean') return null; out.chime = p.chime; }
+    if (p.amp_warm_ms !== undefined) { if (!int(p.amp_warm_ms, 0, 3000)) return null; out.amp_warm_ms = p.amp_warm_ms; }
+    if (p.amp_hold_s !== undefined) { if (!int(p.amp_hold_s, 0, 600)) return null; out.amp_hold_s = p.amp_hold_s; }
+    return Object.keys(out).length ? out : null;
   },
   shower_config: (p) => {   // mốc thời gian ô tắm (giây); gửi mục nào thì đổi mục đó
     const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
@@ -650,6 +667,7 @@ async function handleDeviceEvent(ws, devId, m) {
     await notify(devId, 'stall_fail', `Ô ${m.stall}: tắm KHÔNG ĐẠT`,
       `${who} · xả nước khi không có người${num(m.nopres_s, 0, 3600) ? ` (${r1(m.nopres_s)} s)` : ''}, yêu cầu tắm lại`,
       { stall: m.stall, uid: uid || null });
+    spk.onEvent(devId, 'stall_fail', { o: m.stall });
   } else if (m.kind === 'door') {
     // Quẹt thẻ ở cửa vào khu sạch: được mở (có lượt đạt) hoặc bị từ chối
     const eid = String(m.eid || '').slice(0, 40);
@@ -669,6 +687,7 @@ async function handleDeviceEvent(ws, devId, m) {
       await notify(devId, 'door', (m.allowed ? `Vào ${DOOR_VI[door]}: ${who}` : `Từ chối vào ${DOOR_VI[door]}: ${who}`),
         m.allowed ? 'Đã có lượt tắm đạt, cửa đã mở' : (txt(m.reason, 120) || 'Chưa có lượt tắm đạt'),
         { allowed: m.allowed, uid: uid || null, door });
+      if (!m.allowed) spk.onEvent(devId, 'door_deny', { cua: DOOR_VI[door] });
     }
   } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link'].includes(m.kind)) {
     // Sự kiện của bộ trung tâm S3 (demo 07): luôn có eid, gửi lại tới khi nhận event_ack
@@ -687,21 +706,25 @@ async function handleDeviceEvent(ws, devId, m) {
       await notify(devId, 'soap', `Ô ${m.stall}: chưa phun xà phòng`,
         `${p ? p.name : uid ? 'Thẻ ' + uid : 'Không rõ thẻ'} quẹt thẻ vào ô khi chưa qua trạm xà phòng, đã yêu cầu quay lại`,
         { stall: m.stall, uid: uid || null });
+      spk.onEvent(devId, 'soap_skip', { o: m.stall });
     } else if (m.kind === 'soap_low') {
       if (!int(m.station, 1, 64) || typeof m.low !== 'boolean') return;
       await notify(devId, 'soap', m.low ? `Trạm xà phòng ${m.station}: sắp hết dung dịch` : `Trạm xà phòng ${m.station}: đã châm đầy`,
         m.low ? 'Cần châm thêm xà phòng. Trong lúc chờ, ô tắm tạm miễn kiểm tra xà phòng.' : 'Trạm hoạt động bình thường trở lại.',
         { station: m.station, low: m.low });
+      if (m.low) spk.onEvent(devId, 'soap_low', { tram: m.station });
     } else if (m.kind === 'door_alarm') {
       const door = DOOR_VI[m.door] ? m.door : 'sach';
       await notify(devId, 'door', `Cửa ${DOOR_VI[door]} mở quá lâu`,
         `Cửa đang mở${num(m.open_s, 0, 86400) ? ` ${Math.round(m.open_s)} giây` : ''}, hãy kiểm tra và đóng cửa`, { door, alarm: true });
+      spk.onEvent(devId, 'door_alarm', { cua: DOOR_VI[door] });
     } else if (m.kind === 'node_link') {
       if (!int(m.node, 1, 64) || typeof m.online !== 'boolean') return;
       const what = m.role === 'xaphong' ? `Trạm xà phòng ${m.node}` : `Ô ${m.node}`;
       await notify(devId, 'device', m.online ? `${what}: đã kết nối lại` : `${what}: mất kết nối với bộ trung tâm`,
         m.online ? 'Bộ trung tâm đã nhận lại tín hiệu.' : 'Không nhận được tín hiệu hơn 1 phút. Kiểm tra nguồn điện của node.',
         { node: m.node, online: m.online });
+      if (!m.online) spk.onEvent(devId, 'node_lost', { node: m.role === 'xaphong' ? `Trạm xà phòng số ${m.node}` : `Ô tắm số ${m.node}` });
     }
   }
 }
@@ -852,6 +875,9 @@ app.delete('/api/shower/people/:id', admin, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Loa thông báo văn phòng (demo 08) ----------
+const spk = require('./speaker')({ app, pool, auth, wrap, createCommand, devices, audit, broadcast, canSee, devicePlace, DEVICE_TOKEN, safeEq });
+
 app.use((err, req, res, next) => {
   console.error('[error]', err);
   res.status(500).json({ error: 'Lỗi máy chủ' });
@@ -914,6 +940,7 @@ wssDevice.on('connection', async (ws) => {
     try {
       if (m.type === 'hello') {
         await pool.query('UPDATE devices SET info=$2, last_seen=now() WHERE id=$1', [id, m.info || {}]);
+        if (m.info && m.info.fw === spk.FW) await spk.pushConfig(id);   // loa vừa nối lại: gửi âm lượng hiện hành
       } else if (m.type === 'telemetry') {
         await pool.query('INSERT INTO telemetry(device_id, data) VALUES($1,$2)', [id, m.data || {}]);
         await pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [id]);
@@ -1116,6 +1143,7 @@ async function migrate() {
     catch { console.log('Đợi database...'); await new Promise(r => setTimeout(r, 2000)); }
   }
   await migrate();
+  await spk.migrate();
   await initPush().catch(e => console.error('[push] không khởi tạo được Web Push:', e.message));
   server.listen(PORT, () => console.log(`Backend chạy ở cổng ${PORT}`));
 })().catch(e => { console.error(e); process.exit(1); });

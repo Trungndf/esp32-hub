@@ -116,6 +116,7 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 | `05_shower_button` | Bản mô phỏng 6 ô tắm bằng công tắc + định danh người tắm bằng thẻ RFID RC522 (chỉ ESP32-S3 N16R8). Xem mục bên dưới |
 | `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **trạm phun xà phòng**, liên lạc với bộ trung tâm S3 qua ESP-NOW. Xem mục "Hệ thống C3 + S3" |
 | `07_shower_gateway_s3` | Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm: loa, OLED, kiểm tra xà phòng, 1 hoặc 2 cửa khu sạch, lưu sự kiện vào flash rồi gửi Hub |
+| `08_office_speaker` | Loa thông báo văn phòng ESP32-S3 N16R8 + DAC PCM5102A + amply: đọc câu Hub soạn (giọng Google), hẹn giờ, đọc theo sự kiện khu tắm. Xem [docs/loa_van_phong.md](docs/loa_van_phong.md) |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
 File `.bin` dựng sẵn nằm ở `frontend/firmware/` cùng `catalog.json` (5 file: demo 04 x 2 loại ESP32-S3 + demo 05 và 07 cho N16R8 + demo 06 cho ESP32-C3). `demo.json` có thể giới hạn loại board bằng khóa `targets`.
@@ -210,6 +211,16 @@ Thử không cần cảm biến (gõ trên C3): `the AABBCCDD` (giả lập qu�
 
 Giọng loa trung tâm (30 câu "Ô tắm số N" và các câu xà phòng / cửa) nén IMA-ADPCM (~620 KB). Đổi câu: sửa `PHRASES` trong `firmware/tools/google_tts_gateway.py`, chạy script rồi `python3 firmware/build.py --demos 07_shower_gateway_s3`.
 
+### Loa thông báo văn phòng (`08_office_speaker`)
+Module chỉ để phát loa, nối WiFi thẳng lên Hub (không qua ESP-NOW). Trang Hub **Loa văn phòng**:
+- **Phát ngay**: gõ chữ, Hub tạo giọng Google tiếng Việt (cần Hub ra được Internet tới `translate.googleapis.com`), nén IMA-ADPCM 24 kHz, loa tải về rồi đọc. Chọn loa, số lần đọc, chuông "tinh tong". Có nút Thử loa và Dừng phát.
+- **Thư viện câu**: lưu câu hay dùng, nghe thử ngay trên trình duyệt.
+- **Hẹn giờ**: giờ HH:MM + ngày trong tuần (theo `TZ` của container backend).
+- **Đọc theo sự kiện khu tắm**: ô không đạt, chưa phun xà phòng, bị từ chối ở cửa, cửa mở quá lâu, trạm xà phòng sắp hết, node mất kết nối. Mỗi sự kiện bật/tắt và sửa câu được (biến `{o}`, `{cua}`, `{tram}`, `{node}`, `{phong}`, `{khu}`, `{site}`). Loa gắn vào một site chỉ đọc sự kiện của site đó; loa chưa gắn phòng đọc mọi sự kiện.
+- **Cài đặt**: âm lượng (gửi xuống loa, lưu flash), chuông, giờ im lặng (lịch và sự kiện không phát; phát tay vẫn được), chống đọc lặp cùng câu.
+
+Loa lưu đệm câu đã tải trong flash (~10 MB), câu lặp lại không phải tải lại. Lệnh phát không tới được loa trong 2 phút thì bỏ (không đọc muộn). Đấu nối và chọn loa cho văn phòng 400 m²: [docs/loa_van_phong.md](docs/loa_van_phong.md). Serial: `trangthai`, `vol 0-100`, `thu`, `xoadem`.
+
 ### Giọng thông báo (demo 04 và 05)
 Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmware (file gốc ở `firmware/tools/voice/`). Đổi câu:
 
@@ -248,6 +259,7 @@ Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn d�
 - Lệnh và tham số hợp lệ: `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-30}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó; bộ trung tâm S3 thêm `target_l` 1-200, `valve_mode` 0/1, `offline_accept` 0/1, `door_open_s` 1-30, `door_alarm_s` 0-600, `soap_required` 0/1, `soap_valid_s` 60-7200, `spray_s` 3-60, `soap_min_s` 1-60, `soap_arm_s` 5-120, `volume` 10-100), `shower_door {uid, door?: 1|2}` (mô phỏng quẹt thẻ cửa khu sạch), `door_open {door}`, `door_mode {door, mode: auto|open|locked}`, `soap_prime {station: 0 = mọi trạm, s: 1-30}`, `node_setup {node: 1-30, new_node?: 1-30, group?: 1|2, radar_high?: bool, level_gnd_low?: bool, pulses_per_l?: 50-5000}` (cài phần cứng node C3 qua bộ trung tâm S3; node phải đang online, đổi số/nhóm thì node khởi động lại)
 - Quản trị (admin): `/api/admin/users` (`sites: [id]`), `/api/admin/devices/:id` (`name`, `room_id`), `/api/admin/audit`, `POST/PATCH/DELETE /api/admin/sites[/:id]` `{name, address}`, `/api/admin/rooms[/:id]` `{site_id, area, name}`
 - Site và thông báo: `GET /api/sites` (site → phòng → thiết bị, trạng thái, số liệu hôm nay), `GET /api/notifications?site&kind&before&limit`, `GET /api/shower/doors?site&from&to`, `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|test`, `PUT /api/me/notify {kinds: [stall_fail, session, door, soap, device]}`, `GET /api/shower/soaps?site&from&to` (lịch sử phun xà phòng)
+- Loa văn phòng: `GET /api/speaker` (cài đặt, loa, thư viện, lịch, quy tắc, lịch sử); admin/operator: `POST /api/speaker/play {text | clip_id, devices?, chime?, repeat?: 1-3}`, `POST /api/speaker/stop|test`, `POST/DELETE /api/speaker/clips[/:id] {title, text}`, `GET /api/speaker/clips/:id/audio.wav`, `PUT /api/speaker/settings {volume, chime, dedupe_s, quiet: {enabled, from, to}}`, `POST/PUT/DELETE /api/speaker/schedules[/:id] {clip_id, at: "HH:MM", days: bit 0 = CN ... bit 6 = T7, repeat, enabled}`, `PUT /api/speaker/rules/:event {enabled, template, repeat}`. Loa tải âm thanh ở `GET /api/speaker/clip/<sha>?id=&token=` (DEVICE_TOKEN). Lệnh thiết bị: `spk_play` (chỉ Hub gửi), `spk_stop`, `spk_test`, `spk_config {volume 0-100, chime, amp_warm_ms 0-3000, amp_hold_s 0-600}`
 - Demo tắm: `GET /api/shower/sessions?site=..&from=YYYY-MM-DD&to=...&result=dat|khong_dat|chua_dat&q=...`, `GET /api/shower/sessions.csv` (cùng bộ lọc), `GET /api/shower/summary?from&to`, `GET /api/shower/people`; admin: `POST/PATCH/DELETE /api/shower/people[/:id]` `{card_uid, name, note, active}`, `GET /api/shower/taps`
 
 Lệnh gửi khi ESP32 offline sẽ được lưu ở trạng thái `pending` và gửi lại khi thiết bị kết nối.

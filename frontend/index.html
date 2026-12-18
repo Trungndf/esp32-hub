@@ -113,6 +113,9 @@
   .fw { border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:8px; display:block; cursor:pointer }
   .fw.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
   .warnbox { border-color:var(--err); color:var(--err) }
+  .spk-days { display:flex; gap:4px; flex-wrap:wrap } .spk-days label { display:flex; align-items:center; gap:3px; font-size:13px; color:var(--text); margin:0 }
+  #viewSpk textarea { width:100%; min-height:64px; font:inherit; padding:8px 12px; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); resize:vertical }
+  #viewSpk td input[type=text] { width:100% }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px }
   .grid2 label { display:block; font-size:13px; color:var(--muted); margin-bottom:2px }
   .grid2 input, .grid2 select { width:100% }
@@ -150,6 +153,7 @@
       <div class="grp">Vận hành</div>
       <a data-view="mon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg><span>Giám sát &amp; điều khiển</span></a>
       <a data-view="shower"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h9a5 5 0 0 1 5 5v1"/><path d="M14 10h8"/><path d="M15 14v1M18 14v2M21 14v1M16 18v1M20 18v1M18 20v1"/><path d="M4 4v17"/></svg><span>Lượt tắm</span></a>
+      <a data-view="spk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg><span>Loa văn phòng</span></a>
       <a data-view="people" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="12" r="2.5"/><path d="M14 10h5M14 14h3"/></svg><span>Thẻ &amp; người tắm</span></a>
       <div class="grp" data-admin>Quản trị</div>
       <a data-view="sites" data-admin><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M5 21V8l7-5 7 5v13"/><path d="M9 21v-6h6v6"/></svg><span>Site &amp; phòng tắm</span></a>
@@ -385,6 +389,77 @@
     </div>
   </div>
 
+  <!-- ----- Loa văn phòng (demo 08) ----- -->
+  <div id="viewSpk" hidden>
+    <div class="cols">
+      <div class="card">
+        <div class="card-h"><h2>Phát ngay</h2><span class="sp badge" id="spkQuiet" hidden style="background:var(--err-soft);color:var(--err)">Đang trong giờ im lặng: chỉ phát tay</span></div>
+        <div data-spk-edit>
+          <textarea id="spkText" maxlength="500" placeholder="Gõ câu thông báo, ví dụ: Mời anh Hùng phòng kỹ thuật lên văn phòng gặp giám đốc."></textarea>
+          <div class="row" style="margin-top:10px">
+            <select id="spkTarget"><option value="">Tất cả loa</option></select>
+            <select id="spkRepeat"><option value="1">Đọc 1 lần</option><option value="2">Đọc 2 lần</option><option value="3">Đọc 3 lần</option></select>
+            <label class="row" style="gap:6px"><input type="checkbox" id="spkChime"> Chuông trước</label>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <button id="spkSay">Đọc câu đã gõ</button>
+            <button class="sec" id="spkSave">Lưu vào thư viện</button>
+            <button class="sec" id="spkTest">Thử loa</button>
+            <button class="danger sp" id="spkStop">Dừng phát</button>
+          </div>
+        </div>
+        <p class="muted" id="spkMsg" style="font-size:13px;margin:10px 0 0">Câu mới cần vài giây để Hub tạo giọng đọc. Câu đã đọc rồi phát ngay.</p>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Loa</h2><span class="sp muted" style="font-size:12px">Thiết bị chạy firmware demo 08</span></div>
+        <div class="tbl"><table><thead><tr><th>Loa</th><th>Trạng thái</th><th>Âm lượng</th><th>Đã phát</th><th>Bộ đệm</th><th>Lỗi cuối</th></tr></thead><tbody id="spkDevs"></tbody></table></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:18px">
+      <div class="card-h"><h2>Thư viện câu thông báo</h2></div>
+      <div class="row" data-spk-edit style="margin-bottom:12px">
+        <input id="spkTitle" placeholder="Tên câu (vd: Đầu ca sáng)" style="width:200px" maxlength="80">
+        <input id="spkLibText" placeholder="Nội dung câu đọc" style="flex:1;min-width:240px" maxlength="500">
+        <button id="spkLibAdd">+ Thêm câu</button>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Tên</th><th>Nội dung</th><th>Dài</th><th></th></tr></thead><tbody id="spkClips"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Hẹn giờ phát</h2><span class="sp muted" style="font-size:12px">Giờ theo múi giờ của Hub</span></div>
+      <div class="row" data-spk-edit style="margin-bottom:12px">
+        <select id="schClip" style="min-width:200px"></select>
+        <input type="time" id="schAt" value="07:30">
+        <div class="spk-days" id="schDays"></div>
+        <select id="schRepeat"><option value="1">1 lần</option><option value="2">2 lần</option><option value="3">3 lần</option></select>
+        <button id="schAdd">+ Thêm lịch</button>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Giờ</th><th>Ngày</th><th>Câu thông báo</th><th>Số lần</th><th>Bật</th><th></th></tr></thead><tbody id="spkSch"></tbody></table></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Đọc theo sự kiện khu tắm</h2></div>
+      <p class="muted" style="font-size:13px;margin:0 0 10px">Biến dùng trong câu: <code>{o}</code> số ô, <code>{cua}</code> tên cửa, <code>{tram}</code> số trạm xà phòng, <code>{node}</code> tên node, <code>{phong}</code> phòng tắm, <code>{khu}</code> khu, <code>{site}</code> site. Loa đã gắn vào một site chỉ đọc sự kiện của site đó.</p>
+      <div class="tbl"><table><thead><tr><th>Sự kiện</th><th>Bật</th><th style="width:55%">Câu đọc</th><th>Số lần</th><th></th></tr></thead><tbody id="spkRules"></tbody></table></div>
+    </div>
+    <div class="cols">
+      <div class="card">
+        <div class="card-h"><h2>Cài đặt loa</h2></div>
+        <div class="grid2">
+          <div><label>Âm lượng: <b id="spkVolTxt"></b></label><input type="range" id="spkVol" min="0" max="100" step="5"></div>
+          <div><label>Chống đọc lặp cùng câu tự động (giây)</label><input type="number" id="spkDedupe" min="0" max="3600"></div>
+          <div><label class="chk"><input type="checkbox" id="spkChimeDef"> Chuông "tinh tong" trước thông báo</label></div>
+          <div><label class="chk"><input type="checkbox" id="spkQuietOn"> Giờ im lặng (không phát tự động)</label></div>
+          <div><label>Im lặng từ</label><input type="time" id="spkQFrom"></div>
+          <div><label>đến</label><input type="time" id="spkQTo"></div>
+        </div>
+        <div class="row" style="margin-top:12px" data-spk-edit><button id="spkCfgSave">Lưu cài đặt</button><span class="muted" id="spkCfgMsg" style="font-size:13px"></span></div>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2>Lịch sử phát</h2></div>
+        <div class="tbl" style="max-height:340px;overflow:auto"><table><thead><tr><th>Lúc</th><th>Nguồn</th><th>Nội dung</th><th>Kết quả</th></tr></thead><tbody id="spkLog"></tbody></table></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ----- Thẻ & người tắm ----- -->
   <div id="viewPeople" hidden>
     <div id="shAdmin" hidden>
@@ -525,6 +600,7 @@ const VIEWS = {
   dash:   { view: 'viewDash', title: 'Bảng điều khiển', crumb: 'Tổng quan', load: () => loadDash() },
   mon:    { view: 'viewMon', title: 'Giám sát & điều khiển', crumb: 'Vận hành' },
   shower: { view: 'viewShower', title: 'Lượt tắm', crumb: 'Vận hành', load: () => loadShower() },
+  spk:    { view: 'viewSpk', title: 'Loa văn phòng', crumb: 'Vận hành', load: () => loadSpk() },
   people: { view: 'viewPeople', title: 'Thẻ & người tắm', crumb: 'Vận hành', admin: true, load: () => loadShower() },
   sites:  { view: 'viewAdmin', sub: 'sites', title: 'Site & phòng tắm', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
   users:  { view: 'viewAdmin', sub: 'users', title: 'Tài khoản', crumb: 'Quản trị', admin: true, load: () => loadAdmin() },
@@ -785,9 +861,135 @@ function connectWs() {
     }
     else if (m.type === 'command_update' && m.device_id === current) upsertCmd(m);
     else if (m.type === 'shower_session') { if (curTab === 'shower') loadShowerData(); if (curTab === 'dash') loadDash().catch(() => {}); }
+    else if (m.type === 'speaker_log' && curTab === 'spk') { spk.log.unshift(m); spk.log.length = Math.min(spk.log.length, 40); renderSpkLog(); }
+    else if (m.type === 'telemetry' && curTab === 'spk' && m.data && m.data.spk_state !== undefined) {
+      const d = spk.speakers.find(x => x.id === m.device_id); if (d) { d.last_data = m.data; d.online = true; renderSpkDevs(); }
+    }
     else if (m.type === 'card_tap') { shTaps.unshift(m); shTaps.length = Math.min(shTaps.length, 50); if (curTab === 'people') renderTaps(); }
   };
 }
+
+
+/* ---------- Loa văn phòng (demo 08) ---------- */
+let spk = { speakers: [], clips: [], schedules: [], rules: [], log: [], settings: {} };
+const DAYS = [[1, 'T2'], [2, 'T3'], [3, 'T4'], [4, 'T5'], [5, 'T6'], [6, 'T7'], [0, 'CN']];
+const SRC_VI = { manual: 'Phát tay', schedule: 'Hẹn giờ', event: 'Sự kiện' };
+const ST_VI = { cho: 'Sẵn sàng', tai: 'Đang tải câu', phat: 'Đang phát' };
+const dayTxt = m => m === 127 ? 'Hằng ngày' : m === 62 ? 'Thứ 2 – Thứ 6' : m === 126 ? 'Thứ 2 – Thứ 7' : DAYS.filter(([b]) => m >> b & 1).map(([, t]) => t).join(', ');
+const secTxt = ms => (ms / 1000).toFixed(1).replace('.', ',') + ' s';
+$('schDays').innerHTML = DAYS.map(([b, t]) => `<label><input type="checkbox" value="${b}" ${b ? 'checked' : ''}>${t}</label>`).join('');
+async function loadSpk() {
+  spk = await api('/api/speaker');
+  const ed = me.role !== 'viewer';
+  document.querySelectorAll('#viewSpk [data-spk-edit]').forEach(e => e.hidden = !ed);
+  $('spkQuiet').hidden = !spk.quiet_now;
+  $('spkTarget').innerHTML = '<option value="">Tất cả loa</option>' + spk.speakers.map(d => `<option value="${esc(d.id)}">${esc(d.name || d.id)}</option>`).join('');
+  $('spkChime').checked = !!spk.settings.chime;
+  const st = spk.settings;
+  $('spkVol').value = st.volume; $('spkVolTxt').textContent = st.volume + '%'; $('spkChimeDef').checked = !!st.chime;
+  $('spkDedupe').value = st.dedupe_s; $('spkQuietOn').checked = !!st.quiet.enabled; $('spkQFrom').value = st.quiet.from; $('spkQTo').value = st.quiet.to;
+  ['spkVol', 'spkChimeDef', 'spkDedupe', 'spkQuietOn', 'spkQFrom', 'spkQTo'].forEach(id => $(id).disabled = !ed);
+  renderSpkDevs(); renderSpkClips(); renderSpkSch(); renderSpkRules(); renderSpkLog();
+}
+function renderSpkDevs() {
+  $('spkDevs').innerHTML = spk.speakers.map(d => {
+    const t = d.last_data || {};
+    const st = !d.online ? '<span class="pill off">Mất kết nối</span>' : `<span class="pill">${esc(ST_VI[t.spk_state] || 'Online')}</span>`;
+    return `<tr><td><b>${esc(d.name || d.id)}</b><div class="muted" style="font-size:12px">${esc(d.id)}</div></td><td>${st}</td>
+      <td>${t.spk_vol ?? '–'}%</td><td>${t.spk_plays ?? '–'}</td><td>${t.cache_n ?? '–'} câu${t.cache_kb != null ? ` · ${Math.round(t.cache_kb)} KB` : ''}</td>
+      <td class="muted">${esc(t.spk_err || '')}${t.spk_i2s === false ? ' Lỗi I2S' : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="6" class="muted">Chưa có loa nào. Nạp firmware "Loa thông báo văn phòng" cho ESP32-S3 N16R8 ở trang Nạp firmware.</td></tr>';
+}
+function renderSpkClips() {
+  const ed = me.role !== 'viewer';
+  $('spkClips').innerHTML = spk.clips.map(c => `<tr><td><b>${esc(c.title || '')}</b></td><td>${esc(c.text)}</td><td style="white-space:nowrap">${secTxt(c.ms)}</td>
+    <td style="white-space:nowrap"><button class="sec sm" data-hear="${c.id}">Nghe thử</button>
+    ${ed ? `<button class="sm" data-play="${c.id}">Phát ra loa</button> <button class="sec sm" data-del="${c.id}">Xóa</button>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa có câu nào. Gõ tên và nội dung ở trên rồi bấm "Thêm câu".</td></tr>';
+  $('schClip').innerHTML = spk.clips.map(c => `<option value="${c.id}">${esc(c.title || c.text.slice(0, 40))}</option>`).join('') || '<option value="">(thư viện trống)</option>';
+}
+function renderSpkSch() {
+  const ed = me.role !== 'viewer';
+  $('spkSch').innerHTML = spk.schedules.map(s => `<tr><td><b>${esc(s.at)}</b></td><td>${esc(dayTxt(s.days))}</td><td>${esc(s.title || s.text)}</td><td>${s.repeat}</td>
+    <td><input type="checkbox" data-sch-on="${s.id}" ${s.enabled ? 'checked' : ''} ${ed ? '' : 'disabled'}></td>
+    <td>${ed ? `<button class="sec sm" data-sch-del="${s.id}">Xóa</button>` : ''}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="muted">Chưa có lịch phát.</td></tr>';
+}
+function renderSpkRules() {
+  const ed = me.role !== 'viewer', dis = ed ? '' : 'disabled';
+  $('spkRules').innerHTML = spk.rules.map(r => `<tr data-ev="${esc(r.event)}"><td>${esc(r.name)}</td>
+    <td><input type="checkbox" class="rOn" ${r.enabled ? 'checked' : ''} ${dis}></td>
+    <td><input type="text" class="rTpl" value="${esc(r.template)}" maxlength="200" ${dis}></td>
+    <td><select class="rRep" ${dis}>${[1, 2, 3].map(n => `<option ${n === r.repeat ? 'selected' : ''}>${n}</option>`).join('')}</select></td>
+    <td>${ed ? '<button class="sm rSave">Lưu</button>' : ''}</td></tr>`).join('');
+}
+function renderSpkLog() {
+  $('spkLog').innerHTML = spk.log.map(l => `<tr><td style="white-space:nowrap">${esc(new Date(l.ts).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }))}</td>
+    <td>${esc(SRC_VI[l.source] || l.source)}${l.user_name ? `<div class="muted" style="font-size:12px">${esc(l.user_name)}</div>` : ''}</td><td>${esc(l.text)}</td><td class="muted">${esc(l.status)}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="muted">Chưa phát lần nào.</td></tr>';
+}
+const spkMsg = (t, err) => { $('spkMsg').textContent = t; $('spkMsg').className = err ? 'err' : 'muted'; };
+async function spkPlay(body) {
+  spkMsg('Đang gửi...');
+  const tgt = $('spkTarget').value;
+  try {
+    const r = await api('/api/speaker/play', 'POST', { ...body, chime: $('spkChime').checked, repeat: +$('spkRepeat').value, devices: tgt ? [tgt] : undefined });
+    spkMsg(r.sent.length ? `Đã gửi tới ${r.sent.length} loa${r.offline.length ? `, ${r.offline.length} loa mất kết nối` : ''}.` : (r.status === 'không có loa' ? 'Chưa có loa nào.' : 'Loa đang mất kết nối.'), !r.sent.length);
+  } catch (e) { spkMsg(e.message, true); }
+}
+$('spkSay').onclick = () => { const t = $('spkText').value.trim(); if (!t) return spkMsg('Hãy gõ câu thông báo', true); spkPlay({ text: t }); };
+$('spkSave').onclick = async () => {
+  const t = $('spkText').value.trim(); if (!t) return spkMsg('Hãy gõ câu thông báo', true);
+  const title = prompt('Tên câu trong thư viện', t.slice(0, 40)); if (title === null) return;
+  spkMsg('Đang tạo giọng đọc...');
+  try { await api('/api/speaker/clips', 'POST', { title, text: t }); spkMsg('Đã lưu vào thư viện.'); loadSpk(); } catch (e) { spkMsg(e.message, true); }
+};
+$('spkTest').onclick = async () => { try { const r = await api('/api/speaker/test', 'POST', {}); spkMsg(r.n ? `Đã gửi lệnh thử loa tới ${r.n} loa: chuông rồi 5 nốt từ trầm đến cao.` : 'Không có loa nào đang kết nối.', !r.n); } catch (e) { spkMsg(e.message, true); } };
+$('spkStop').onclick = async () => { try { const r = await api('/api/speaker/stop', 'POST', {}); spkMsg(`Đã dừng ${r.n} loa.`); } catch (e) { spkMsg(e.message, true); } };
+$('spkLibAdd').onclick = async () => {
+  const text = $('spkLibText').value.trim(); if (!text) return alert('Nhập nội dung câu đọc');
+  $('spkLibAdd').disabled = true;
+  try { await api('/api/speaker/clips', 'POST', { title: $('spkTitle').value.trim(), text }); $('spkTitle').value = $('spkLibText').value = ''; await loadSpk(); }
+  catch (e) { alert(e.message); } finally { $('spkLibAdd').disabled = false; }
+};
+let spkAudio = null;
+$('spkClips').onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.hear) { if (spkAudio) spkAudio.pause(); spkAudio = new Audio(`/api/speaker/clips/${b.dataset.hear}/audio.wav`); spkAudio.play().catch(() => alert('Trình duyệt không phát được âm thanh')); }
+  else if (b.dataset.play) spkPlay({ clip_id: +b.dataset.play });
+  else if (b.dataset.del && confirm('Xóa câu này khỏi thư viện?')) { try { await api('/api/speaker/clips/' + b.dataset.del, 'DELETE'); loadSpk(); } catch (err) { alert(err.message); } }
+};
+$('schAdd').onclick = async () => {
+  const days = [...$('schDays').querySelectorAll('input:checked')].reduce((m, i) => m | 1 << +i.value, 0);
+  if (!$('schClip').value) return alert('Thêm câu vào thư viện trước');
+  if (!days) return alert('Chọn ít nhất một ngày');
+  try { await api('/api/speaker/schedules', 'POST', { clip_id: +$('schClip').value, at: $('schAt').value, days, repeat: +$('schRepeat').value }); loadSpk(); }
+  catch (e) { alert(e.message); }
+};
+$('spkSch').onclick = async e => {
+  const b = e.target.closest('[data-sch-del]');
+  if (b && confirm('Xóa lịch phát này?')) { try { await api('/api/speaker/schedules/' + b.dataset.schDel, 'DELETE'); loadSpk(); } catch (err) { alert(err.message); } }
+};
+$('spkSch').onchange = async e => {
+  const c = e.target.closest('[data-sch-on]'); if (!c) return;
+  try { await api('/api/speaker/schedules/' + c.dataset.schOn, 'PUT', { enabled: c.checked }); } catch (err) { alert(err.message); c.checked = !c.checked; }
+};
+$('spkRules').onclick = async e => {
+  const b = e.target.closest('.rSave'); if (!b) return;
+  const tr = b.closest('tr');
+  try {
+    await api('/api/speaker/rules/' + tr.dataset.ev, 'PUT', { enabled: tr.querySelector('.rOn').checked, template: tr.querySelector('.rTpl').value, repeat: +tr.querySelector('.rRep').value });
+    b.textContent = 'Đã lưu'; setTimeout(() => b.textContent = 'Lưu', 1500);
+  } catch (err) { alert(err.message); }
+};
+$('spkVol').oninput = () => $('spkVolTxt').textContent = $('spkVol').value + '%';
+$('spkCfgSave').onclick = async () => {
+  try {
+    await api('/api/speaker/settings', 'PUT', { volume: +$('spkVol').value, chime: $('spkChimeDef').checked, dedupe_s: +$('spkDedupe').value,
+      quiet: { enabled: $('spkQuietOn').checked, from: $('spkQFrom').value, to: $('spkQTo').value } });
+    $('spkCfgMsg').textContent = 'Đã lưu và gửi xuống loa.'; setTimeout(() => $('spkCfgMsg').textContent = '', 2500); loadSpk();
+  } catch (e) { $('spkCfgMsg').textContent = e.message; }
+};
 
 /* ---------- Lượt tắm (thẻ RFID) ---------- */
 let peopleByUid = {}, shPeople = [], shTaps = [], pfEditing = null;
