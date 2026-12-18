@@ -4,7 +4,7 @@
  *  - Nối WiFi thẳng lên ESP32 Hub (WebSocket, cấu hình ghi lúc nạp trên trang "Nạp firmware").
  *  - Hub soạn câu thông báo (giọng Google tiếng Việt), nén IMA-ADPCM 24 kHz. Lệnh "spk_play" cho biết mã câu (sha);
  *    loa tìm trong bộ đệm flash (LittleFS ~10 MB), chưa có thì tải qua HTTP(S) từ Hub rồi lưu lại.
- *  - Phát qua DAC I2S PCM5102A ra amply (khu văn phòng lớn: TPA3116 + nhiều loa ốp trần).
+ *  - Phát qua DAC I2S PCM5102A ra amply mono và một loa TOA 20 W (xem docs/loa_van_phong.md).
  *  - Trước thông báo có tiếng chuông "tinh tong" (tắt được), bật nguồn amply qua relay, mở XSMT; xong thì tắt tiếng.
  *  - Lịch phát, giờ im lặng, câu theo sự kiện khu tắm: Hub quyết định. Loa chỉ phát những gì Hub gửi.
  *

@@ -219,7 +219,7 @@ Module chỉ để phát loa, nối WiFi thẳng lên Hub (không qua ESP-NOW). 
 - **Đọc theo sự kiện khu tắm**: ô không đạt, chưa phun xà phòng, bị từ chối ở cửa, cửa mở quá lâu, trạm xà phòng sắp hết, node mất kết nối. Mỗi sự kiện bật/tắt và sửa câu được (biến `{o}`, `{cua}`, `{tram}`, `{node}`, `{phong}`, `{khu}`, `{site}`). Loa gắn vào một site chỉ đọc sự kiện của site đó; loa chưa gắn phòng đọc mọi sự kiện.
 - **Cài đặt**: âm lượng (gửi xuống loa, lưu flash), chuông, giờ im lặng (lịch và sự kiện không phát; phát tay vẫn được), chống đọc lặp cùng câu.
 
-Loa lưu đệm câu đã tải trong flash (~10 MB), câu lặp lại không phải tải lại. Lệnh phát không tới được loa trong 2 phút thì bỏ (không đọc muộn). Đấu nối và chọn loa cho văn phòng 400 m²: [docs/loa_van_phong.md](docs/loa_van_phong.md). Serial: `trangthai`, `vol 0-100`, `thu`, `xoadem`.
+Loa lưu đệm câu đã tải trong flash (~10 MB), câu lặp lại không phải tải lại. Lệnh phát không tới được loa trong 2 phút thì bỏ (không đọc muộn). Đấu nối (1 loa TOA 20 W, amply mono) cho văn phòng 400 m²: [docs/loa_van_phong.md](docs/loa_van_phong.md). Serial: `trangthai`, `vol 0-100`, `thu`, `xoadem`.
 
 ### Giọng thông báo (demo 04 và 05)
 Câu thông báo dùng giọng Google tiếng Việt, nhúng sẵn trong firmware (file gốc ở `firmware/tools/voice/`). Đổi câu:

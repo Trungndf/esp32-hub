@@ -1,10 +1,10 @@
-// Loa thông báo văn phòng (demo 08) — ESP32-S3 N16R8 + DAC I2S PCM5102A + amply class-D (vd TPA3116 2x50 W).
+// Loa thông báo văn phòng (demo 08) — ESP32-S3 N16R8 + DAC I2S PCM5102A + amply mono class-D + 1 loa TOA 20 W (8 Ω).
 // KHÔNG dùng GPIO35-37 (PSRAM OPI), GPIO19/20 (USB), GPIO0/3/45/46 (strapping).
 #pragma once
 #include <Arduino.h>
 
 // ---- DAC PCM5102A (module tím GY-PCM5102): SCK -> GND (dùng PLL nội), FMT -> GND (I2S chuẩn),
-//      FLT -> GND, DEMP -> GND, VIN 5 V (hoặc 3V3), ngõ ra LOUT/ROUT -> ngõ vào AUX của amply ----
+//      FLT -> GND, DEMP -> GND, VIN 5 V (hoặc 3V3), ngõ ra LOUT -> ngõ vào amply mono ----
 #define I2S_BCLK_PIN 15     // PCM5102 BCK
 #define I2S_LRC_PIN  16     // PCM5102 LCK (LRCK)
 #define I2S_DIN_PIN  7      // PCM5102 DIN
