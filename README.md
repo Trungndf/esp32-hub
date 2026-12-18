@@ -1,5 +1,12 @@
 # ESP32-S3 Hub
 
+> **Bản test HTTPS** (sao từ PR 1, thêm bản sửa lỗi 403). Đang thử trên NAS Synology DSM 7, tên miền `synology.me`,
+> HTTPS cổng ngoài 3333 qua Reverse Proxy của DSM (modem giữ cổng 80/443):
+> - Reverse Proxy: nguồn HTTPS `tennas.synology.me:3333` → đích HTTP `localhost:8080` (bằng `WEB_PORT`).
+> - Tiêu đề tùy chỉnh: *Tạo → WebSocket*, thêm `X-Forwarded-Proto` = `$scheme`. Gán chứng chỉ NAS cho mục `:3333`.
+> - Modem chuyển cổng TCP 3333 về NAS. ESP32 ngoài mạng: server tên miền, cổng 3333, bật TLS.
+> - Đã sửa: WebSocket `/ws/ui` bị 403 vì DSM bỏ `:3333` khỏi Host. Backend giờ chỉ so tên miền của Origin, bỏ qua cổng.
+
 Web server Docker Compose kết nối 2 chiều với ESP32-S3 N16R8.
 
     ESP32 ⇄ WebSocket ⇄ nginx (frontend) ⇄ Node.js (backend) ⇄ PostgreSQL
