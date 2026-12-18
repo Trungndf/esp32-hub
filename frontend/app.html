@@ -133,7 +133,7 @@
   <div class="head"><img src="/icons/icon-192.png" alt="" width="80" height="80"><h1>Hub Tắm</h1>
     <div style="opacity:.9">Giám sát nhà tắm và khu sạch</div></div>
   <form id="loginForm">
-    <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" autocapitalize="none" required>
+    <input id="lu" placeholder="Tên đăng nhập hoặc email" autocomplete="username" autocapitalize="none" required>
     <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
     <label class="row muted" style="margin-bottom:12px"><input type="checkbox" id="lr" checked style="width:auto"> Ghi nhớ đăng nhập 30 ngày</label>
     <button class="btn" style="width:100%">Đăng nhập</button>
@@ -244,8 +244,9 @@ $('logout').onclick = async () => { await api('/api/auth/logout', 'POST').catch(
 async function start() {
   try { me = await api('/api/auth/me'); } catch { return showLogin(); }
   $('loginView').hidden = true; $('appView').hidden = false;
-  $('meName').textContent = me.username; $('meAva').textContent = (me.username || '?').slice(0, 1).toUpperCase();
-  const h = new Date().getHours(); $('hHello').textContent = (h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối') + ', ' + me.username + ' 👋';
+  const shown = me.full_name || me.username;
+  $('meName').textContent = shown; $('meAva').textContent = (shown || '?').trim().split(' ').pop().slice(0, 1).toUpperCase();
+  const h = new Date().getHours(); $('hHello').textContent = (h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối') + ', ' + shown + ' 👋';
   $('meRole').textContent = { admin:'Quản trị viên', operator:'Điều khiển', viewer:'Chỉ xem' }[me.role] || me.role;
   $('adminLink').hidden = me.role !== 'admin';
   document.querySelectorAll('[data-kind]').forEach(c => c.checked = me.notify_kinds.includes(c.dataset.kind));

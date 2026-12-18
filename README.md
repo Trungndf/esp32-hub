@@ -6,6 +6,8 @@
 > - Tiêu đề tùy chỉnh: *Tạo → WebSocket*, thêm `X-Forwarded-Proto` = `$scheme`. Gán chứng chỉ NAS cho mục `:3333`.
 > - Modem chuyển cổng TCP 3333 về NAS. ESP32 ngoài mạng: server tên miền, cổng 3333, bật TLS.
 > - Đã sửa: WebSocket `/ws/ui` bị 403 vì DSM bỏ `:3333` khỏi Host. Backend giờ chỉ so tên miền của Origin, bỏ qua cổng.
+> - Đổi tên giao diện thành **Smart Shower Hub**.
+> - Mới: tài khoản có **email** và **họ tên**. Ô đăng nhập nhận tên đăng nhập hoặc email; trang Hub và app hiện họ tên người dùng.
 
 Web server Docker Compose kết nối 2 chiều với ESP32-S3 N16R8.
 
@@ -52,6 +54,8 @@ Lưu ý:
 - Đăng nhập trên app có tùy chọn ghi nhớ 30 ngày. Thông báo cũ hơn 90 ngày tự xóa.
 
 ## Phân quyền
+Mỗi tài khoản có tên đăng nhập, và có thể thêm **email** (không trùng giữa các tài khoản, không phân biệt hoa thường) cùng **họ tên**. Người dùng đăng nhập bằng tên đăng nhập hoặc email. Admin điền email, họ tên ở Quản trị → Tài khoản → Sửa. DB cũ được tự thêm 2 cột khi khởi động.
+
 | Vai trò | Xem dữ liệu | Gửi lệnh | Quản trị (người dùng, thiết bị, nhật ký) |
 |---|---|---|---|
 | Quản trị viên (`admin`) | Mọi thiết bị | Có | Có |

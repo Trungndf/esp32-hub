@@ -51,7 +51,7 @@ const DUMMY_HASH = bcrypt.hashSync('khong-ai-biet-mat-khau-nay', 10);
 async function userFromToken(token) {
   if (!token) return null;
   let p; try { p = jwt.verify(token, JWT_SECRET); } catch { return null; }
-  const r = await pool.query('SELECT id, username, role, active, token_version FROM users WHERE id=$1', [p.uid]);
+  const r = await pool.query('SELECT id, username, email, full_name, role, active, token_version FROM users WHERE id=$1', [p.uid]);
   const u = r.rows[0];
   if (!u || !u.active || u.token_version !== p.tv) return null;
   if (u.role === 'admin') { u.devices = null; u.sites = null; } // null = toàn quyền
@@ -88,6 +88,10 @@ setInterval(() => { const n = Date.now(); for (const [k, v] of fails) if (v.unti
 
 const passOk = (p) => typeof p === 'string' && p.length >= 8 && p.length <= 128;
 const nameOk = (n) => typeof n === 'string' && /^[a-zA-Z0-9_.-]{3,32}$/.test(n);
+// Email (tùy chọn) dùng để đăng nhập thay tên đăng nhập; họ tên hiển thị của người dùng email đó
+const emailOk = (e) => typeof e === 'string' && e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const normEmail = (e) => String(e ?? '').trim().toLowerCase();
+const normFullName = (n) => String(n ?? '').trim().replace(/\s+/g, ' ').slice(0, 64);
 
 // ---------- Realtime tới trình duyệt ----------
 const broadcast = (obj, deviceId) => {
@@ -178,7 +182,11 @@ app.post('/api/auth/login', wrap(async (req, res) => {
   if (f && f.until > Date.now()) {
     return res.status(429).json({ error: `Thử sai quá nhiều lần, hãy thử lại sau ${Math.ceil((f.until - Date.now()) / 60000)} phút` });
   }
-  const r = await pool.query('SELECT * FROM users WHERE lower(username)=lower($1)', [String(username)]);
+  // Ô đăng nhập nhận tên đăng nhập hoặc email (tên đăng nhập không chứa @ nên không trùng nhau)
+  const login = String(username).trim();
+  const r = await pool.query(login.includes('@')
+    ? 'SELECT * FROM users WHERE lower(email)=lower($1)'
+    : 'SELECT * FROM users WHERE lower(username)=lower($1)', [login]);
   const u = r.rows[0];
   const ok = await bcrypt.compare(String(password), u ? u.password_hash : DUMMY_HASH);
   if (!u || !ok || !u.active) {
@@ -187,13 +195,13 @@ app.post('/api/auth/login', wrap(async (req, res) => {
     if (cur.n >= 5) { cur.until = Date.now() + 5 * 60e3; cur.n = 0; }
     fails.set(key, cur);
     audit(String(username).slice(0, 32), 'login_failed', null, req.ip);
-    return res.status(401).json({ error: 'Sai tên đăng nhập hoặc mật khẩu' });
+    return res.status(401).json({ error: 'Sai tên đăng nhập/email hoặc mật khẩu' });
   }
   fails.delete(key);
   await pool.query('UPDATE users SET last_login=now() WHERE id=$1', [u.id]);
   setSession(req, res, u, remember === true);
   audit(u.username, 'login', remember === true ? 'ghi nhớ 30 ngày' : null, req.ip);
-  res.json({ id: u.id, username: u.username, role: u.role });
+  res.json({ id: u.id, username: u.username, email: u.email, full_name: u.full_name, role: u.role });
 }));
 
 app.post('/api/auth/logout', (req, res) => {
@@ -202,9 +210,9 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 app.get('/api/auth/me', auth(), wrap(async (req, res) => {
-  const { id, username, role } = req.user;
+  const { id, username, email, full_name, role } = req.user;
   const k = await pool.query('SELECT notify_kinds FROM users WHERE id=$1', [id]);
-  res.json({ id, username, role, notify_kinds: k.rows[0].notify_kinds });
+  res.json({ id, username, email, full_name, role, notify_kinds: k.rows[0].notify_kinds });
 }));
 
 app.post('/api/auth/password', auth(), wrap(async (req, res) => {
@@ -281,7 +289,7 @@ async function setUserDevices(client, uid, list) {
 
 app.get('/api/admin/users', admin, wrap(async (_, res) => {
   const r = await pool.query(`
-    SELECT u.id, u.username, u.role, u.active, u.created_at, u.last_login,
+    SELECT u.id, u.username, u.email, u.full_name, u.role, u.active, u.created_at, u.last_login,
       COALESCE(array_agg(DISTINCT ud.device_id) FILTER (WHERE ud.device_id IS NOT NULL), '{}') AS devices,
       COALESCE(array_agg(DISTINCT us.site_id) FILTER (WHERE us.site_id IS NOT NULL), '{}') AS sites
     FROM users u LEFT JOIN user_devices ud ON ud.user_id = u.id LEFT JOIN user_sites us ON us.user_id = u.id
@@ -291,7 +299,9 @@ app.get('/api/admin/users', admin, wrap(async (_, res) => {
 
 app.post('/api/admin/users', admin, wrap(async (req, res) => {
   const { username, password, role, devices: devs = [], sites: sts = [] } = req.body || {};
+  const email = normEmail(req.body?.email), fullName = normFullName(req.body?.full_name);
   if (!nameOk(username)) return res.status(400).json({ error: 'Tên đăng nhập 3-32 ký tự: chữ, số, _ . -' });
+  if (email && !emailOk(email)) return res.status(400).json({ error: 'Email không hợp lệ' });
   if (!passOk(password)) return res.status(400).json({ error: 'Mật khẩu phải từ 8 đến 128 ký tự' });
   if (!ROLES.includes(role)) return res.status(400).json({ error: 'Vai trò không hợp lệ' });
   if (!Array.isArray(devs) || !Array.isArray(sts)) return res.status(400).json({ error: 'Danh sách thiết bị / site không hợp lệ' });
@@ -300,11 +310,14 @@ app.post('/api/admin/users', admin, wrap(async (req, res) => {
     await client.query('BEGIN');
     const ex = await client.query('SELECT 1 FROM users WHERE lower(username)=lower($1)', [username]);
     if (ex.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Tên đăng nhập đã tồn tại' }); }
-    const r = await client.query('INSERT INTO users(username, password_hash, role) VALUES($1,$2,$3) RETURNING id',
-      [username, await bcrypt.hash(password, 10), role]);
+    if (email && (await client.query('SELECT 1 FROM users WHERE lower(email)=$1', [email])).rowCount) {
+      await client.query('ROLLBACK'); return res.status(409).json({ error: 'Email đã được dùng cho tài khoản khác' });
+    }
+    const r = await client.query('INSERT INTO users(username, password_hash, role, email, full_name) VALUES($1,$2,$3,$4,$5) RETURNING id',
+      [username, await bcrypt.hash(password, 10), role, email || null, fullName || null]);
     if (role !== 'admin') { await setUserDevices(client, r.rows[0].id, devs); await setUserSites(client, r.rows[0].id, sts); }
     await client.query('COMMIT');
-    audit(req.user.username, 'user_create', `${username} (${role})`, req.ip);
+    audit(req.user.username, 'user_create', `${username} (${role})${email ? ' ' + email : ''}`, req.ip);
     res.json({ ok: true, id: r.rows[0].id });
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }));
@@ -319,7 +332,12 @@ app.patch('/api/admin/users/:id', admin, wrap(async (req, res) => {
   const t = (await pool.query('SELECT * FROM users WHERE id=$1', [id])).rows[0];
   if (!t) return res.status(404).json({ error: 'Không tìm thấy người dùng' });
   const { role = t.role, active = t.active, password, devices: devs, sites: sts } = req.body || {};
+  const email = req.body?.email !== undefined ? normEmail(req.body.email) : (t.email || '');
+  const fullName = req.body?.full_name !== undefined ? normFullName(req.body.full_name) : (t.full_name || '');
   if (!ROLES.includes(role) || typeof active !== 'boolean') return res.status(400).json({ error: 'Dữ liệu không hợp lệ' });
+  if (email && !emailOk(email)) return res.status(400).json({ error: 'Email không hợp lệ' });
+  if (email && (await pool.query('SELECT 1 FROM users WHERE lower(email)=$1 AND id<>$2', [email, id])).rowCount)
+    return res.status(409).json({ error: 'Email đã được dùng cho tài khoản khác' });
   if (password !== undefined && password !== '' && !passOk(password)) return res.status(400).json({ error: 'Mật khẩu phải từ 8 đến 128 ký tự' });
   if (devs !== undefined && !Array.isArray(devs)) return res.status(400).json({ error: 'Danh sách thiết bị không hợp lệ' });
   if (sts !== undefined && !Array.isArray(sts)) return res.status(400).json({ error: 'Danh sách site không hợp lệ' });
@@ -331,7 +349,7 @@ app.patch('/api/admin/users/:id', admin, wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('UPDATE users SET role=$2, active=$3 WHERE id=$1', [id, role, active]);
+    await client.query('UPDATE users SET role=$2, active=$3, email=$4, full_name=$5 WHERE id=$1', [id, role, active, email || null, fullName || null]);
     if (password) await client.query('UPDATE users SET password_hash=$2, token_version=token_version+1 WHERE id=$1',
       [id, await bcrypt.hash(password, 10)]);
     if (devs !== undefined) await setUserDevices(client, id, role === 'admin' ? [] : devs);
@@ -339,7 +357,7 @@ app.patch('/api/admin/users/:id', admin, wrap(async (req, res) => {
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   kickUser(id);
-  audit(req.user.username, 'user_update', `${t.username}: role=${role} active=${active}${password ? ' +đổi mật khẩu' : ''}${devs ? ' +gán thiết bị' : ''}${sts ? ' +gán site' : ''}`, req.ip);
+  audit(req.user.username, 'user_update', `${t.username}: role=${role} active=${active}${email !== (t.email || '') ? ' email=' + (email || '(bỏ)') : ''}${password ? ' +đổi mật khẩu' : ''}${devs ? ' +gán thiết bị' : ''}${sts ? ' +gán site' : ''}`, req.ip);
   res.json({ ok: true });
 }));
 
@@ -947,6 +965,9 @@ async function migrate() {
       last_login    TIMESTAMPTZ
     );
     CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower ON users (lower(email)) WHERE email IS NOT NULL;
     CREATE TABLE IF NOT EXISTS user_devices (
       user_id   INT  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,

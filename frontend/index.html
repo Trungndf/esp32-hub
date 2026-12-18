@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ESP32-S3 Hub</title>
+<title>Smart Shower Hub</title>
 <style>
   :root { --bg:#f3f5f9; --card:#fff; --text:#1c2330; --muted:#6b7686; --line:#e4e8ef; --accent:#2563eb; --accent-soft:#e8efff; --ok:#16a34a; --ok-soft:#e7f7ed; --err:#dc2626; --err-soft:#fdecec; --warn:#d97706; --warn-soft:#fdf3e3;
     --side:#111827; --side-text:#cbd5e1; --side-muted:#6b7280; --side-hover:#1f2937; --side-w:240px; --top-h:60px; --shadow:0 1px 2px rgba(16,24,40,.05),0 1px 3px rgba(16,24,40,.06) }
@@ -128,10 +128,10 @@
 <!-- ===== Đăng nhập ===== -->
 <div id="loginView" class="login-wrap" hidden><div class="login">
   <div class="card">
-    <div class="brand"><i style="color:#fff">HUB</i> ESP32 Hub</div>
-    <p class="muted" style="margin:0 0 18px">Đăng nhập trang quản trị hệ thống tắm</p>
+    <div class="brand"><i style="color:#fff">HUB</i> Smart Shower Hub</div>
+    <p class="muted" style="margin:0 0 18px">Đăng nhập trang quản trị hệ thống tắm có kiểm soát</p>
     <form id="loginForm">
-      <input id="lu" placeholder="Tên đăng nhập" autocomplete="username" required>
+      <input id="lu" placeholder="Tên đăng nhập hoặc email" autocomplete="username" autocapitalize="none" required>
       <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
       <button style="width:100%">Đăng nhập</button>
       <p class="err" id="loginErr"></p>
@@ -143,7 +143,7 @@
 <div id="app" hidden>
 <div class="layout">
   <aside class="side" id="side">
-    <div class="brand"><i>HUB</i> ESP32 Hub</div>
+    <div class="brand"><i>HUB</i> Smart Shower Hub</div>
     <nav class="nav" id="nav">
       <div class="grp">Tổng quan</div>
       <a data-view="dash"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Bảng điều khiển</span></a>
@@ -421,13 +421,15 @@
 
     <div class="card" data-sub="users">
       <div class="card-h"><h2>Tài khoản đăng nhập</h2><button class="sm sp" id="btnNewUser">+ Thêm tài khoản</button></div>
-      <div class="tbl"><table><thead><tr><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Site / thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>Người dùng</th><th>Email</th><th>Vai trò</th><th>Trạng thái</th><th>Site / thiết bị được xem</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
     </div>
 
     <div class="card" id="userForm" data-sub="users" hidden>
       <h2 id="ufTitle">Thêm người dùng</h2>
       <div class="row" style="margin-bottom:10px">
         <input id="ufName" placeholder="Tên đăng nhập" autocomplete="off">
+        <input id="ufFull" placeholder="Họ tên người dùng" autocomplete="off" maxlength="64">
+        <input id="ufEmail" type="email" placeholder="Email (đăng nhập bằng email)" autocomplete="off" maxlength="254">
         <input id="ufPass" type="password" placeholder="Mật khẩu" autocomplete="new-password">
         <select id="ufRole">
           <option value="viewer">Chỉ xem</option>
@@ -494,7 +496,7 @@ function showApp() {
 $('loginForm').onsubmit = async e => {
   e.preventDefault(); $('loginErr').textContent = '';
   try {
-    me = await api('/api/auth/login', 'POST', { username: $('lu').value, password: $('lp').value });
+    me = await api('/api/auth/login', 'POST', { username: $('lu').value.trim(), password: $('lp').value });
     $('lp').value = ''; showApp();
   } catch (err) { $('loginErr').textContent = err.message; }
 };
@@ -506,8 +508,9 @@ const sideOpen = on => { $('side').classList.toggle('open', on); $('scrim').clas
 $('btnMenu').onclick = () => sideOpen(true);
 $('scrim').onclick = () => sideOpen(false);
 function applyRole() {
-  $('whoName').textContent = me.username; $('who').textContent = ROLE[me.role];
-  $('avatar').textContent = (me.username || '?').slice(0, 1).toUpperCase();
+  $('whoName').textContent = me.full_name || me.username; $('who').textContent = ROLE[me.role];
+  $('whoName').title = [me.username, me.email].filter(Boolean).join(' · ');
+  $('avatar').textContent = (me.full_name || me.username || '?').trim().split(' ').pop().slice(0, 1).toUpperCase();
   document.querySelectorAll('#nav [data-admin]').forEach(a => a.hidden = me.role !== 'admin');
   $('ctrlCard').hidden = me.role === 'viewer';
 }
@@ -912,7 +915,8 @@ function roomOptions(sel) {
 async function loadUsers() {
   usersCache = await api('/api/admin/users');
   $('users').innerHTML = usersCache.map(u => `<tr>
-    <td>${esc(u.username)}</td><td><span class="tag">${ROLE[u.role]}</span></td>
+    <td>${u.full_name ? `<b>${esc(u.full_name)}</b><div class="muted">${esc(u.username)}</div>` : esc(u.username)}</td>
+    <td class="muted">${esc(u.email || '—')}</td><td><span class="tag">${ROLE[u.role]}</span></td>
     <td>${u.active ? 'Hoạt động' : '<span class="err">Đã khóa</span>'}</td>
     <td class="muted">${u.role === 'admin' ? 'Tất cả' : esc([...u.sites.map(id => (siteCache.find(s => s.id === id) || {}).name || 'site ' + id), ...u.devices].join(', ') || '—')}</td>
     <td class="muted">${fmt(u.last_login)}</td>
@@ -936,6 +940,7 @@ function openUserForm(u) {
   editingId = u ? u.id : null;
   $('ufTitle').textContent = u ? 'Sửa người dùng: ' + u.username : 'Thêm người dùng';
   $('ufName').value = u ? u.username : ''; $('ufName').disabled = !!u;
+  $('ufFull').value = u ? u.full_name || '' : ''; $('ufEmail').value = u ? u.email || '' : '';
   $('ufPass').value = ''; $('ufPass').placeholder = u ? 'Mật khẩu mới (bỏ trống nếu giữ nguyên)' : 'Mật khẩu (≥ 8 ký tự)';
   $('ufRole').value = u ? u.role : 'viewer';
   $('ufActive').checked = u ? u.active : true; $('ufActiveWrap').hidden = !u;
@@ -953,7 +958,8 @@ function openUserForm(u) {
 $('ufSave').onclick = async () => {
   const devs = [...$('ufDevs').querySelectorAll('input:checked')].map(i => i.value);
   const sts = [...$('ufSites').querySelectorAll('input:checked')].map(i => parseInt(i.value));
-  const body = { role: $('ufRole').value, devices: devs, sites: sts };
+  const body = { role: $('ufRole').value, devices: devs, sites: sts,
+    full_name: $('ufFull').value.trim(), email: $('ufEmail').value.trim() };
   try {
     if (editingId) {
       body.active = $('ufActive').checked;
