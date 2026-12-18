@@ -855,14 +855,7 @@ server.on('upgrade', async (req, socket, head) => {
       wssDevice.handleUpgrade(req, socket, head, (ws) => { ws.deviceId = id; wssDevice.emit('connection', ws); });
     } else if (url.pathname === '/ws/ui') {
       const origin = req.headers.origin;
-      // Chống trang lạ mở WebSocket bằng cookie của người dùng. So TÊN MIỀN, bỏ qua cổng:
-      // reverse proxy (vd DSM nhận HTTPS cổng 3333) có thể bỏ ":3333" khỏi Host.
-      if (origin) {
-        const hostOnly = (h) => String(h || '').split(',')[0].trim().toLowerCase().replace(/:\d+$/, '');
-        let oh; try { oh = new URL(origin).hostname.toLowerCase(); } catch { return reject(socket, 403, 'Forbidden'); }
-        const ok = [req.headers.host, req.headers['x-forwarded-host']].some(h => h && hostOnly(h) === oh);
-        if (!ok) { console.warn(`[ws/ui] từ chối Origin ${origin} (Host ${req.headers.host})`); return reject(socket, 403, 'Forbidden'); }
-      }
+      if (origin) { try { if (new URL(origin).host !== req.headers.host) return reject(socket, 403, 'Forbidden'); } catch { return reject(socket, 403, 'Forbidden'); } }
       const u = await userFromToken(parseCookies(req.headers.cookie)[COOKIE]);
       if (!u) return reject(socket, 401, 'Unauthorized');
       const token = parseCookies(req.headers.cookie)[COOKIE];
