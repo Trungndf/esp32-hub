@@ -1,4 +1,4 @@
-// Loa thông báo văn phòng (demo 08) — ESP32-S3 N16R8 + DAC I2S PCM5102A + amply mono class-D + 1 loa TOA 20 W (8 Ω).
+// Loa thông báo văn phòng (demo 08) — ESP32-S3 N16R8 + DAC I2S PCM5102A + amply mono class-D + 1 loa nén 20 W (8 Ω).
 // KHÔNG dùng GPIO35-37 (PSRAM OPI), GPIO19/20 (USB), GPIO0/3/45/46 (strapping).
 #pragma once
 #include <Arduino.h>
@@ -23,6 +23,9 @@
 #define DEF_CHIME        true   // "tinh tong" trước mỗi thông báo
 #define DEF_AMP_WARM_MS  600    // chờ amply ổn định sau khi bật nguồn
 #define DEF_AMP_HOLD_S   20     // giữ amply thêm sau thông báo cuối (đọc liên tiếp không bật/tắt liên tục)
+
+// Lọc thông cao cho loa nén (dải tần từ ~250 Hz). Đặt 0 nếu dùng loa thùng / loa toàn dải.
+#define HPF_HZ           250
 
 #define MAX_CLIP_BYTES   (1536 * 1024)   // ~2 phút ADPCM 24 kHz
 #define CACHE_MAX_FILES  400

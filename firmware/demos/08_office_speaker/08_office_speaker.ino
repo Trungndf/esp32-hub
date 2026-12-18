@@ -4,7 +4,7 @@
  *  - Nối WiFi thẳng lên ESP32 Hub (WebSocket, cấu hình ghi lúc nạp trên trang "Nạp firmware").
  *  - Hub soạn câu thông báo (giọng Google tiếng Việt), nén IMA-ADPCM 24 kHz. Lệnh "spk_play" cho biết mã câu (sha);
  *    loa tìm trong bộ đệm flash (LittleFS ~10 MB), chưa có thì tải qua HTTP(S) từ Hub rồi lưu lại.
- *  - Phát qua DAC I2S PCM5102A ra amply mono và một loa TOA 20 W (xem docs/loa_van_phong.md).
+ *  - Phát qua DAC I2S PCM5102A ra amply mono và một loa nén 20 W (xem docs/loa_van_phong.md).
  *  - Trước thông báo có tiếng chuông "tinh tong" (tắt được), bật nguồn amply qua relay, mở XSMT; xong thì tắt tiếng.
  *  - Lịch phát, giờ im lặng, câu theo sự kiện khu tắm: Hub quyết định. Loa chỉ phát những gì Hub gửi.
  *
@@ -51,6 +51,14 @@ static void setErr(const char *e) { strlcpy(lastErr, e, sizeof(lastErr)); Serial
 // ------------------------------------------------------------------ âm thanh ----
 static int32_t gainQ15() { uint32_t v = volumePct; return (int32_t)(v * v * 32768 / 10000); }   // cong bình phương: nghe đều tay hơn
 
+// Lọc thông cao bậc 1 (HPF_HZ): loa nén không chịu được tần số thấp hơn ~250 Hz, cắt bớt để loa không rè/hỏng
+static float hpA = 1.0f, hpX = 0, hpY = 0;
+static void setRate(uint32_t rate) {
+  i2s_set_clk(PORT, rate, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+  hpA = HPF_HZ > 0 ? 1.0f / (1.0f + 2 * PI * HPF_HZ / rate) : 1.0f;
+}
+static void hpReset() { hpX = hpY = 0; }
+
 // Ghi mẫu mono ra 2 kênh (PCM5102 stereo, amply có thể chạy 2 kênh cho 2 dãy loa). Trả false nếu bị dừng.
 static bool writeMono(const int16_t *s, size_t n) {
   int16_t buf[256];
@@ -58,7 +66,12 @@ static bool writeMono(const int16_t *s, size_t n) {
   while (n) {
     if (abortPlay) return false;
     size_t c = min<size_t>(n, 128);
-    for (size_t i = 0; i < c; i++) buf[2 * i] = buf[2 * i + 1] = (int16_t)((s[i] * g) >> 15);
+    for (size_t i = 0; i < c; i++) {
+      float x = s[i];
+      if (HPF_HZ > 0) { hpY = hpA * (hpY + x - hpX); hpX = x; x = hpY; }
+      int32_t v = ((int32_t)x * g) >> 15;
+      buf[2 * i] = buf[2 * i + 1] = (int16_t)constrain(v, -32768, 32767);
+    }
     size_t w;
     i2s_write(PORT, buf, c * 4, &w, portMAX_DELAY);
     s += c; n -= c;
@@ -87,7 +100,7 @@ static bool playAdpcm(const uint8_t *d, uint32_t len) {
   if (len < 12 || memcmp(d, "ADP1", 4)) return false;
   uint32_t rate = rd32(d + 4), n = rd32(d + 8);
   if (rate < 8000 || rate > 48000) return false;
-  i2s_set_clk(PORT, rate, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+  setRate(rate);
   const uint8_t *p = d + 12, *end = d + len;
   int32_t pred = 0; int idx = 0;
   int16_t out[128]; size_t k = 0;
@@ -123,7 +136,7 @@ static void tone(float f, uint32_t ms, float amp, float decay, uint32_t rate) {
 }
 
 static void playChime(uint32_t rate) {
-  i2s_set_clk(PORT, rate, I2S_BITS_PER_SAMPLE_16BIT, I2S_CHANNEL_STEREO);
+  setRate(rate);
   tone(784.0f, 650, 0.55f, 4.0f, rate);    // "tinh" (Sol)
   tone(659.3f, 1000, 0.55f, 3.0f, rate);   // "tong" (Mi)
   silence(250, rate);
@@ -132,7 +145,7 @@ static void playChime(uint32_t rate) {
 static void playTest() {
   const uint32_t rate = 24000;
   playChime(rate);
-  const float f[] = {220, 440, 880, 1760, 3520};   // trầm -> cao: nghe được dải tần của loa
+  const float f[] = {400, 700, 1200, 2000, 3500};   // trầm -> cao, nằm trong dải loa nén (từ ~250 Hz)
   for (float x : f) { tone(x, 350, 0.45f, 1.5f, rate); silence(120, rate); }
 }
 
@@ -146,6 +159,7 @@ static void outputOn() {
   ampOffAt = 0;
   if (!ampOn) { ampSet(true); vTaskDelay(pdMS_TO_TICKS(ampWarmMs)); }
   i2s_zero_dma_buffer(PORT);
+  hpReset();
   digitalWrite(PIN_MUTE, HIGH);
   vTaskDelay(pdMS_TO_TICKS(30));
 }

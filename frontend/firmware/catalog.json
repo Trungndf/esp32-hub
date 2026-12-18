@@ -153,8 +153,8 @@
       "builds": {
         "esp32s3-n16r8": {
           "file": "08_office_speaker.esp32s3-n16r8.bin",
-          "size": 1001472,
-          "sha256": "3859a9c13ebee62ba886c295e1b14a521a7dd5950bc1474a91496ebc0055f5de"
+          "size": 1001696,
+          "sha256": "8b22c5d82967efa9cec943f07319338ada714c61401f981c518f0cd449fc4e61"
         }
       },
       "source": "firmware/demos/08_office_speaker/"
