@@ -1,0 +1,10 @@
+{
+ "id": "shower-gateway",
+ "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
+ "version": "1.1.0",
+ "needsWifi": true,
+ "targets": [
+  "esp32s3-n16r8"
+ ],
+ "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) qua ESP-NOW có mã xác thực. Đọc loa trung tâm cho mọi ô (MAX98357A BCLK15 LRC16 DIN7), OLED SDA41 SCL42. Kiểm tra thẻ đã phun xà phòng trước khi cho tắm. Điều khiển 1 hoặc 2 cửa khu sạch: RC522 SCK12 MOSI11 MISO13 RST9, cửa 1 SS10 relay17 reed18 nút21, cửa 2 SS14 relay1 reed2 nút4; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub, mất mạng không mất dữ liệu. Mọi mốc thời gian cài trên trang Hub. Sau khi nạp, đặt khóa phòng qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8."
+}
