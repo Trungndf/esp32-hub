@@ -1,6 +1,6 @@
 #pragma once
 /*
- * ShowerLink: giao thức ESP-NOW giữa các node ESP32-C3 (ô tắm, trạm xà phòng) và bộ trung tâm ESP32-S3
+ * ShowerLink: giao thức ESP-NOW giữa các node ESP32-C3 (ô tắm, lối vào zíc zắc) và bộ trung tâm ESP32-S3
  * của một phòng tắm. Dùng chung cho demo 06_shower_node_c3 và 07_shower_gateway_s3.
  *
  *  - Không dùng mã hóa của ESP-NOW (giới hạn 6-17 peer), thay vào đó MỖI gói có mã xác thực
@@ -24,13 +24,13 @@
 
 namespace sl {
 
-constexpr uint8_t MAGIC = 0xB7, VER = 4;   // VER 4: bỏ thẻ RFID, chế độ theo nhóm (đếm C1/C2)
+constexpr uint8_t MAGIC = 0xB7, VER = 5;   // VER 4: bỏ thẻ RFID, chế độ theo nhóm; VER 5: lối vào zíc zắc thay trạm xà phòng
 constexpr size_t TAG_LEN = 12;
 constexpr size_t MAX_PKT = 250;          // giới hạn của ESP-NOW
-constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + trạm xà phòng)
+constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + lối vào)
 
 enum Type : uint8_t { M_HELLO = 1, M_WELCOME = 2, M_STATUS = 3, M_EVT = 4, M_ACK = 5, M_CFG = 6, M_CMD = 7, M_NACK = 8, M_SETUP = 9 };
-enum Role : uint8_t { ROLE_STALL = 1, ROLE_SOAP = 2, ROLE_GW = 9 };
+enum Role : uint8_t { ROLE_STALL = 1, ROLE_SOAP = 2 /* lối vào zíc zắc (trước đây trạm xà phòng) */, ROLE_GW = 9 };
 
 // Loại sự kiện node -> S3
 enum EvKind : uint8_t {
@@ -38,10 +38,10 @@ enum EvKind : uint8_t {
   EV_PASS = 3,        // ô tắm: ĐẠT
   EV_SESSION = 4,     // ô tắm: bản ghi lượt tắm (result 1 đạt, 2 không đạt, 3 chưa đủ nước)
   EV_SAY = 5,         // nhờ loa trung tâm đọc câu nhắc (arg = Say)
-  EV_SOAP_DONE = 7,   // trạm xà phòng (C1): phun xong (result 1 = đủ, 0 = chưa đủ), value_ds = số 1/10 giây đã phun
-  EV_SOAP_LEVEL = 8,  // trạm xà phòng: mức bình (arg 1 = sắp hết, 0 = bình thường)
-  EV_C1 = 9,          // trạm xà phòng: cảm biến C1 nhận một người đi vào (S3 đếm vào chu kỳ nhóm)
-  EV_C2 = 10,         // trạm xà phòng: cảm biến C2 nhận người đi ngược ra (C1 tạm không đếm)
+  EV_SOAP_DONE = 7,   // (không dùng từ VER 5)
+  EV_SOAP_LEVEL = 8,  // lối vào: mức bình dung dịch phun (arg 1 = sắp hết, 0 = bình thường)
+  EV_C1 = 9,          // lối vào: cảm biến C1 (đầu zíc zắc) đếm một người đi vào, bơm phun bật
+  EV_C2 = 10,         // lối vào: C2 (cuối zíc zắc) thấy người đi ngược ra => ngắt bơm, C1 tạm không đếm
 };
 enum Say : uint8_t { SAY_FAIL_REPEAT = 2, SAY_SOAP_LOW = 3 };
 // Lệnh S3 -> node
@@ -50,7 +50,7 @@ enum Cmd : uint8_t { CMD_RESET = 1, CMD_PRIME = 2 };
 enum : uint8_t { GW_HUB_ONLINE = 1 };
 // Cờ trạng thái node
 enum : uint8_t { F_PRESENT = 1, F_FLOWING = 2, F_VALVE = 4,                                    // ô tắm
-                 F_LEVEL_LOW = 2, F_PUMPING = 4, F_C2 = 8, F_C2_ON = 16 };                     // trạm xà phòng
+                 F_LEVEL_LOW = 2, F_PUMPING = 4, F_C2 = 8, F_C2_ON = 16 };                     // lối vào
 
 struct __attribute__((packed)) Hdr {
   uint8_t magic, ver, type, role, room, node;   // node: node gửi (node->S3) hoặc node đích (S3->node, 0 = tất cả)
@@ -87,7 +87,7 @@ struct __attribute__((packed)) Ack { uint16_t eid; uint8_t result, gwFlags; };  
 struct __attribute__((packed)) Cfg {
   uint8_t ver, c2On, c2Hold_s, reserved;                     // c2On: S3 bật/tắt C2 theo khung giờ cài trên Hub
   uint16_t target_dl, nopres_ds, sessionEnd_s, failRepeat_s; // ô tắm
-  uint16_t spray_ds, soapMin_ds;                             // trạm xà phòng
+  uint16_t spray_ds, walk_ds;                                // lối vào: bơm chạy sau mỗi người; đi hết zíc zắc tối đa
 };
 struct __attribute__((packed)) CmdMsg { uint8_t id, cmd; uint16_t arg; };
 // Cài đặt phần cứng từng node từ Hub (qua S3). 0xFF / 0 = giữ nguyên.

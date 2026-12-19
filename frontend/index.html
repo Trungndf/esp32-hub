@@ -261,19 +261,20 @@
           <label>Cửa mở quá (giây) thì báo động, 0 = tắt<br><input type="number" data-cfg="door_alarm_s" min="0" max="600" step="5" style="width:90px"></label>
           <label>Bắt buộc phun xà phòng trước khi tắm (1 = có, 0 = không)<br><input type="number" data-cfg="soap_required" min="0" max="1" step="1" style="width:90px"></label>
           <label>Phun xà phòng có giá trị trong (giây)<br><input type="number" data-cfg="soap_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
-          <label>Thời gian phun xà phòng mỗi người (giây)<br><input type="number" data-cfg="spray_s" min="3" max="60" step="1" style="width:90px"></label>
+          <label>Lối vào: bơm phun chạy sau mỗi người qua C1 (giây)<br><input type="number" data-cfg="spray_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Lối vào: đi hết đường zíc zắc (C1 → C2) tối đa (giây)<br><input type="number" data-cfg="walk_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Phun ít nhất (giây) mới tính là đã phun<br><input type="number" data-cfg="soap_min_s" min="1" max="60" step="1" style="width:90px"></label>
           <label>Quẹt thẻ xong có (giây) để đứng vào vị trí phun<br><input type="number" data-cfg="soap_arm_s" min="5" max="120" step="1" style="width:90px"></label>
           <label>Van nước ô tắm (1 = chỉ mở khi đã quẹt thẻ hợp lệ, 0 = luôn mở)<br><input type="number" data-cfg="valve_mode" min="0" max="1" step="1" style="width:90px"></label>
           <label>Mất liên lạc bộ trung tâm vẫn cho tắm (1 = có, 0 = không)<br><input type="number" data-cfg="offline_accept" min="0" max="1" step="1" style="width:90px"></label>
           <label>Âm lượng loa (%)<br><input type="number" data-cfg="volume" min="10" max="100" step="5" style="width:90px"></label>
-          <label>Chu kỳ nhóm: đếm ngược mở cửa T1 tính từ người cuối qua C1 (giây)<br><input type="number" data-cfg="grp_countdown_s" min="10" max="3600" step="10" style="width:90px"></label>
+          <label>Chu kỳ nhóm: đếm ngược tới lúc mời qua khu sạch, tính từ người cuối qua C1 (giây)<br><input type="number" data-cfg="grp_countdown_s" min="10" max="3600" step="10" style="width:90px"></label>
           <label>Hai người liên tiếp qua C1 cách nhau tối đa (giây), quá thì ghi "vào muộn"<br><input type="number" data-cfg="grp_gap_s" min="10" max="1800" step="10" style="width:90px"></label>
-          <label>Chỉ mở T1 khi số lượt đạt ≥ số người C1 đếm (1 = có, 0 = không)<br><input type="number" data-cfg="grp_need_pass" min="0" max="1" step="1" style="width:90px"></label>
-          <label>Có cảm biến đếm người ra ở T1 (1 = có: ra đủ mới báo nhóm sau)<br><input type="number" data-cfg="grp_out_count" min="0" max="1" step="1" style="width:90px"></label>
-          <label>T1 mở tối đa cho nhóm ra rồi khóa lại (giây)<br><input type="number" data-cfg="grp_release_s" min="10" max="3600" step="10" style="width:90px"></label>
-          <label>Dùng cảm biến C2 (người đi ngược ra thì C1 không đếm) (1 = có)<br><input type="number" data-cfg="c2_enabled" min="0" max="1" step="1" style="width:90px"></label>
-          <label>C2 báo người đi ra: C1 không đếm trong (giây)<br><input type="number" data-cfg="c2_hold_s" min="1" max="60" step="1" style="width:90px"></label>
+          <label>Chỉ mời qua khu sạch khi số lượt đạt ≥ số người C1 đếm (1 = có, 0 = không)<br><input type="number" data-cfg="grp_need_pass" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Có cảm biến đếm người qua cửa khu sạch (1 = có: qua đủ mới báo nhóm sau)<br><input type="number" data-cfg="grp_out_count" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Sau khi mời qua, tối đa (giây) thì báo nhóm sau<br><input type="number" data-cfg="grp_release_s" min="10" max="3600" step="10" style="width:90px"></label>
+          <label>Dùng cảm biến C2 cuối zíc zắc (người đi ngược ra thì ngắt bơm, C1 không đếm) (1 = có)<br><input type="number" data-cfg="c2_enabled" min="0" max="1" step="1" style="width:90px"></label>
+          <label>C2 báo người đi ngược: C1 không đếm, không bật bơm trong (giây)<br><input type="number" data-cfg="c2_hold_s" min="1" max="60" step="1" style="width:90px"></label>
           <label>Tắt C2 khung giờ 1 (vào ca sáng)<br><input type="time" data-cfg="c2_off1_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off1_to" data-hhmm style="width:110px"></label>
           <label>Tắt C2 khung giờ 2 (vào ca chiều)<br><input type="time" data-cfg="c2_off2_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off2_to" data-hhmm style="width:110px"></label>
           <label>Múi giờ của bộ trung tâm (UTC+, Việt Nam = 7)<br><input type="number" data-cfg="utc_offset_h" min="-12" max="14" step="1" style="width:90px"></label>
@@ -286,19 +287,21 @@
           <button class="sec" id="btnDoor">Quẹt thẻ</button>
         </div>
         <div class="row" id="gwCtl" style="margin-top:10px;flex-wrap:wrap" hidden>
+          <span id="gwDoorCtl" class="row" style="gap:6px">
           <label>Cửa khu sạch:</label>
           <button class="sec" id="btnDoorOpen">Mở cửa 5 giây</button>
           <select id="doorMode" style="width:auto"><option value="auto">Tự động</option><option value="open">Luôn mở</option><option value="locked">Khóa (chỉ nút bên trong)</option></select>
           <button class="sec" id="btnDoorMode">Đặt chế độ</button>
-          <label style="margin-left:12px">Trạm xà phòng:</label>
-          <button class="sec" id="btnPrime">Mồi bơm 5 giây</button>
+          </span>
+          <label style="margin-left:12px" id="primeLbl">Lối vào:</label>
+          <button class="sec" id="btnPrime">Chạy thử bơm phun 5 giây</button>
         </div>
         <div id="grpBox" style="margin-top:12px" hidden>
-          <b>Chu kỳ nhóm – cửa từ T1</b> <small class="muted">(không dùng thẻ: người qua C1 thì khóa T1, mọi ô đạt và đủ lượt mới mở)</small>
+          <b>Chu kỳ nhóm – cửa qua khu sạch</b> <small class="muted">(không dùng thẻ, không khóa cửa: người qua C1 thì bắt đầu đếm ngược, mọi ô đạt và đủ lượt thì loa mới mời qua khu sạch)</small>
           <div class="grp-doors" id="grpDoors"></div>
           <details style="margin-top:10px" id="grpHistBox">
             <summary>Lịch sử chu kỳ</summary>
-            <div class="tbl"><table><thead><tr><th>Kết thúc</th><th>Cửa</th><th>Vào</th><th>Ra</th><th>Đạt</th><th>Không đạt</th><th>Chờ mở</th><th>Kết quả</th></tr></thead><tbody id="grpHist"></tbody></table></div>
+            <div class="tbl"><table><thead><tr><th>Kết thúc</th><th>Cửa</th><th>Vào</th><th>Qua</th><th>Đạt</th><th>Không đạt</th><th>Chờ qua</th><th>Kết quả</th></tr></thead><tbody id="grpHist"></tbody></table></div>
           </details>
         </div>
         <div id="nodeSetup" style="margin-top:10px" hidden>
@@ -307,7 +310,7 @@
             <select id="nsNode" style="width:auto"></select>
             <label>Đổi thành số <input type="number" id="nsNew" min="1" max="30" step="1" style="width:70px"></label>
             <label data-ns="o">Nhóm (cửa) <select id="nsGroup" style="width:auto"><option value="1">1</option><option value="2">2</option></select></label>
-            <label>Radar báo có người khi <select id="nsRadar" style="width:auto"><option value="1">mức CAO</option><option value="0">mức THẤP</option></select></label>
+            <label><span id="nsRadarLbl">Radar báo có người khi</span> <select id="nsRadar" style="width:auto"><option value="1">mức CAO</option><option value="0">mức THẤP</option></select></label>
             <label data-ns="o">Xung/lít cảm biến nước <input type="number" id="nsPpl" min="50" max="5000" step="0.1" style="width:90px"></label>
             <label data-ns="xp">Phao hết dung dịch khi <select id="nsLevel" style="width:auto"><option value="1">nối GND (mức thấp)</option><option value="0">hở mạch (mức cao)</option></select></label>
             <button class="sec" id="btnNodeSetup">Gửi xuống node</button>
@@ -475,7 +478,7 @@
     </div>
     <div class="card">
       <div class="card-h"><h2>Đọc theo sự kiện khu tắm</h2></div>
-      <p class="muted" style="font-size:13px;margin:0 0 10px">Biến dùng trong câu: <code>{o}</code> số ô, <code>{cua}</code> tên cửa, <code>{tram}</code> số trạm xà phòng, <code>{node}</code> tên node, <code>{phong}</code> phòng tắm, <code>{khu}</code> khu, <code>{site}</code> site. Loa đã gắn vào một site chỉ đọc sự kiện của site đó.</p>
+      <p class="muted" style="font-size:13px;margin:0 0 10px">Biến dùng trong câu: <code>{o}</code> số ô, <code>{cua}</code> tên cửa, <code>{tram}</code> số lối vào, <code>{node}</code> tên node, <code>{phong}</code> phòng tắm, <code>{khu}</code> khu, <code>{site}</code> site. Loa đã gắn vào một site chỉ đọc sự kiện của site đó.</p>
       <div class="tbl"><table><thead><tr><th>Sự kiện</th><th>Bật</th><th style="width:55%">Câu đọc</th><th>Số lần</th><th></th></tr></thead><tbody id="spkRules"></tbody></table></div>
     </div>
     <div class="cols">
@@ -731,21 +734,22 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   flow_lpm:['Lưu lượng','L/phút'], nopres_l:['Nước khi không có người','L'], total_l:['Tổng nước lượt này','L'], fails:['Lần không đạt',''], passes:['Lần đạt',''],
   // demo shower-button (đơn vị giây giữ nút)
   card:['Người tắm',''], flowing:['Nước đang chảy',''], water_s:['Nước đã tính','giây'], target_s:['Cần đạt','giây'], nopres_s:['Nước khi không có người','giây'], total_s:['Tổng nước lượt này','giây'],
-  // bộ trung tâm S3 (demo 07): ô tắm o<N>_, trạm xà phòng xp<N>_, cửa d<N>_
+  // bộ trung tâm S3 (demo 07): ô tắm o<N>_, lối vào zíc zắc xp<N>_, cửa d<N>_
   room:['Phòng',''], queued_events:['Sự kiện chờ gửi Hub',''], soap_waived:['Đang miễn kiểm tra xà phòng',''], water_l:['Nước đã tính','L'],
-  online:['Kết nối',''], soap:['Đã phun xà phòng',''], group:['Nhóm (cửa)',''], level_low:['Bình xà phòng sắp hết',''], sprays:['Số lượt phun',''],
+  online:['Kết nối',''], soap:['Đã phun xà phòng',''], group:['Nhóm (cửa)',''], level_low:['Bình sát trùng sắp hết',''], sprays:['Số lượt phun',''],
   mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''],
   radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''],
   rd_uart:['Radar nối UART',''], rd_dist_cm:['Radar: mục tiêu cách','cm'], rd_min:['Radar cổng gần (×0,7 m)',''], rd_max:['Radar cổng xa (×0,7 m)',''],
-  c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ra (lần)',''], pending:['Ô đang lỗi (giữ cửa)',''],
-  grp_state:['Chu kỳ nhóm',''], grp_in:['Người vào (C1)',''], grp_out:['Người ra',''], grp_pass:['Lượt đạt',''], grp_fail:['Lần không đạt',''], grp_late:['Vào muộn',''],
-  grp_left_s:['Còn lại trước khi mở','s'], grp_block:['Lý do chưa mở',''], grp_pending:['Ô còn lỗi',''],
+  c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ngược (lần)',''], pending:['Ô đang lỗi (chưa cho qua)',''],
+  c1:['C1 đang thấy người',''], pump:['Bơm phun đang chạy',''], pump_left_s:['Bơm còn chạy','s'], walking:['Người đang trên lối zíc zắc',''], grp_early:['Qua khu sạch sớm (lần)',''],
+  grp_state:['Chu kỳ nhóm',''], grp_in:['Người vào (C1)',''], grp_out:['Người qua khu sạch',''], grp_pass:['Lượt đạt',''], grp_fail:['Lần không đạt',''], grp_late:['Vào muộn',''],
+  grp_left_s:['Còn lại trước khi mời qua','s'], grp_block:['Lý do chưa cho qua',''], grp_pending:['Ô còn lỗi',''],
   rd_sens:['Radar độ nhạy (1-10)',''], rd_delay:['Radar giữ có người','s'], rd_cal:['Radar đang hiệu chỉnh','%'], rd_cal_err:['Radar hiệu chỉnh lỗi',''], rd_calibrated:['Radar đã hiệu chỉnh nền',''] };
-const PREFIX_VI = { o: 'Ô', xp: 'Trạm XP', d: 'Cửa' };
-const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated', 'c2_on', 'c2', 'pending'];
-const GRP_STATE_VI = { cho: 'Chờ nhóm mới', dang_tam: 'Đang tắm – T1 khóa', mo_cua: 'T1 mở – nhóm đang ra' };
+const PREFIX_VI = { o: 'Ô', xp: 'Lối vào', d: 'Cửa' };
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated', 'c2_on', 'c2', 'pending', 'c1', 'pump'];
+const GRP_STATE_VI = { cho: 'Chờ nhóm mới', dang_tam: 'Đang tắm – chưa được qua', duoc_qua: 'Đã mời qua khu sạch', mo_cua: 'T1 mở – nhóm đang ra' };
 const GRP_BLOCK_VI = { cho_het_gio: 'Đang đếm ngược', o_dang_tam: 'Hết giờ, còn ô đang tắm dở', o_loi: 'Hết giờ, còn ô KHÔNG ĐẠT', thieu_luot: 'Hết giờ, thiếu lượt đạt' };
-const GRP_END_VI = { ra_du: 'Ra đủ', het_gio: 'Hết giờ mở', nhom_moi: 'Nhóm mới vào', huy: 'Hủy' };
+const GRP_END_VI = { ra_du: 'Qua đủ', het_gio: 'Hết giờ chờ qua', nhom_moi: 'Nhóm mới vào', huy: 'Hủy' };
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối', cho_nguoi:'Chờ người đứng vào', dang_phun:'Đang phun' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
@@ -814,6 +818,8 @@ function fillShowerCfg(c) {
   $('gwCtl').hidden = !gw;
   $('doorNo').hidden = !gw || c.doors < 2;
   $('doorSimRow').hidden = !!(c && c.grp_countdown_s !== undefined);   // bản không thẻ: không còn quẹt thẻ ở cửa
+  $('gwDoorCtl').hidden = !!(c && c.grp_countdown_s !== undefined && c.door_open_s === undefined);   // cửa khu sạch không khóa: chỉ loa
+  $('primeLbl').textContent = c && c.walk_s !== undefined ? 'Lối vào:' : 'Trạm xà phòng:';
   if (!c || cfgDirty) return;
   const hhmm = v => String(Math.floor(v / 100)).padStart(2, '0') + ':' + String(v % 100).padStart(2, '0');
   document.querySelectorAll('[data-cfg]').forEach(i => { if (c[i.dataset.cfg] !== undefined && document.activeElement !== i) i.value = i.dataset.hhmm !== undefined ? hhmm(c[i.dataset.cfg]) : c[i.dataset.cfg]; });
@@ -844,7 +850,7 @@ const doorArg = () => $('doorNo').hidden ? {} : { door: parseInt($('doorNo').val
 $('btnDoorOpen').onclick = () => cmd('door_open', doorArg());
 $('btnDoorMode').onclick = () => cmd('door_mode', { ...doorArg(), mode: $('doorMode').value });
 $('btnPrime').onclick = () => cmd('soap_prime', { station: 0, s: 5 });
-// Chu kỳ nhóm (bản không thẻ): mỗi cửa T1 một khung
+// Chu kỳ nhóm (bản không thẻ): mỗi cửa qua khu sạch một khung
 let grpDev = null, grpDoorsKey = '';
 function fillGroup(d) {
   const doors = [1, 2].filter(k => d['d' + k + '_grp_state'] !== undefined);
@@ -858,36 +864,37 @@ function fillGroup(d) {
       <h3>Cửa ${k} <span class="pill" data-f="state"></span></h3>
       <div class="big" data-f="big"></div><small class="muted" data-f="why"></small>
       <div class="nums"><div><small>Vào (C1)</small><b data-f="in"></b></div><div><small>Đạt</small><b data-f="pass"></b></div>
-        <div><small>Không đạt</small><b data-f="fail"></b></div><div><small>Ra</small><b data-f="out"></b></div></div>
+        <div><small>Không đạt</small><b data-f="fail"></b></div><div><small>Qua khu sạch</small><b data-f="out"></b></div></div>
       <div class="row" style="flex-wrap:wrap;gap:6px">
-        <button class="sec" data-a="release">Mở cưỡng bức</button>
+        <button class="sec" data-a="release">Cho qua cưỡng bức</button>
         <button class="sec" data-a="clear">Xóa lỗi ô…</button>
         <button class="sec" data-a="reset">Hủy chu kỳ</button>
         <button class="sec" data-a="c1" title="Thử khi chưa có cảm biến">+1 người vào</button>
-        <button class="sec" data-a="out" title="Thử khi chưa có cảm biến">+1 người ra</button>
+        <button class="sec" data-a="out" title="Thử khi chưa có cảm biến">+1 người qua</button>
       </div></div>`).join('');
     $('grpDoors').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => grpAction(+b.closest('.grp').dataset.door, b.dataset.a));
   }
   for (const k of doors) {
     const box = $('grpDoors').querySelector(`.grp[data-door="${k}"]`), g = f => d['d' + k + '_grp_' + f], set = (f, v) => box.querySelector(`[data-f="${f}"]`).textContent = v;
-    const st = g('state'), blk = g('block'), left = g('left_s') || 0;
+    const st0 = g('state'), st = st0 === 'mo_cua' ? 'duoc_qua' : st0, blk = g('block'), left = g('left_s') || 0;
     const pill = box.querySelector('[data-f="state"]');
-    pill.textContent = GRP_STATE_VI[st] || st;
-    pill.className = 'pill ' + (st === 'mo_cua' ? 'ok' : st === 'dang_tam' ? (blk === 'o_loi' || blk === 'thieu_luot' ? 'bad' : 'wait') : '');
-    set('big', st === 'dang_tam' ? (blk === 'cho_het_gio' ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : 'Giữ cửa') : st === 'mo_cua' ? 'Đang mở' : '—');
+    pill.textContent = GRP_STATE_VI[st0] || st0;
+    pill.className = 'pill ' + (st === 'duoc_qua' ? 'ok' : st === 'dang_tam' ? (blk === 'o_loi' || blk === 'thieu_luot' ? 'bad' : 'wait') : '');
+    set('big', st === 'dang_tam' ? (blk === 'cho_het_gio' ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : 'Chưa qua') : st === 'duoc_qua' ? 'Mời qua' : '—');
     set('why', st === 'dang_tam' ? (GRP_BLOCK_VI[blk] || '') + (g('pending') ? ' · ô lỗi: ' + g('pending') : '') + (g('late') ? ' · ' + g('late') + ' người vào muộn' : '')
-      : st === 'mo_cua' ? 'Chờ nhóm ra hết' : 'Người đầu tiên qua C1 sẽ bắt đầu chu kỳ');
-    set('in', g('in') ?? 0); set('pass', g('pass') ?? 0); set('fail', g('fail') ?? 0); set('out', st === 'mo_cua' ? (g('out') ?? 0) + '/' + (g('in') ?? 0) : g('out') ?? 0);
-    box.querySelector('[data-a="release"]').disabled = st === 'mo_cua';
+        + (g('early') ? ' · ' + g('early') + ' lần có người qua sớm' : '')
+      : st === 'duoc_qua' ? 'Chờ cả nhóm qua khu sạch' : 'Người đầu tiên qua C1 sẽ bắt đầu chu kỳ');
+    set('in', g('in') ?? 0); set('pass', g('pass') ?? 0); set('fail', g('fail') ?? 0); set('out', st === 'duoc_qua' ? (g('out') ?? 0) + '/' + (g('in') ?? 0) : g('out') ?? 0);
+    box.querySelector('[data-a="release"]').disabled = st !== 'dang_tam';
     box.querySelector('[data-a="clear"]').disabled = !g('pending');
     box.querySelector('[data-a="reset"]').disabled = st === 'cho';
   }
 }
 function grpAction(door, a) {
-  if (a === 'release') { if (confirm(`Mở cưỡng bức cửa ${door}? Thao tác được ghi lại cùng tên tài khoản của bạn.`)) cmd('group_release', { door }); }
-  else if (a === 'reset') { if (confirm(`Hủy chu kỳ nhóm của cửa ${door}? Cửa khóa lại và chờ nhóm mới.`)) cmd('group_reset', { door }); }
+  if (a === 'release') { if (confirm(`Cho nhóm ở cửa ${door} qua khu sạch dù chưa đạt? Loa sẽ mời qua. Thao tác được ghi lại cùng tên tài khoản của bạn.`)) cmd('group_release', { door }); }
+  else if (a === 'reset') { if (confirm(`Hủy chu kỳ nhóm của cửa ${door}? Hệ thống chờ nhóm mới.`)) cmd('group_reset', { door }); }
   else if (a === 'clear') {
-    const v = prompt('Xóa lỗi ô số mấy? (0 = mọi ô). Chỉ dùng khi cảm biến ô hỏng, vì ô lỗi sẽ không còn giữ cửa.', '0');
+    const v = prompt('Xóa lỗi ô số mấy? (0 = mọi ô). Chỉ dùng khi cảm biến ô hỏng, vì ô lỗi sẽ không còn chặn nhóm qua khu sạch.', '0');
     if (v === null) return;
     const stall = parseInt(v);
     if (!(stall >= 0 && stall <= 30)) return alert('Số ô 0–30');
@@ -901,8 +908,9 @@ async function loadCycles() {
 }
 function cycleRow(r) {
   const wait = r.wait_s != null ? Math.floor(r.wait_s / 60) + ' ph ' + (r.wait_s % 60) + ' s' : '';
-  const res = r.forced ? '<span class="pill bad">Mở cưỡng bức</span>' : !r.released ? '<span class="pill">Hủy</span>'
-    : r.end_reason !== 'nhom_moi' && r.n_out < r.n_in ? '<span class="pill bad">Ra thiếu</span>' : '<span class="pill ok">' + esc(GRP_END_VI[r.end_reason] || 'Xong') + '</span>';
+  const res = (r.forced ? '<span class="pill bad">Cho qua cưỡng bức</span>' : !r.released ? '<span class="pill">Hủy</span>'
+    : r.end_reason !== 'nhom_moi' && r.n_out < r.n_in ? '<span class="pill bad">Qua thiếu</span>' : '<span class="pill ok">' + esc(GRP_END_VI[r.end_reason] || 'Xong') + '</span>')
+    + (r.early ? ' <span class="pill bad">' + r.early + ' lần qua sớm</span>' : '');
   return `<tr><td>${esc(fmt(r.ended_at))}</td><td>${r.door}</td><td>${r.n_in}${r.no_c1 ? ' <small class="muted">(+' + r.no_c1 + ' không qua C1)</small>' : ''}</td><td>${r.n_out}</td><td>${r.passes}</td>
     <td>${r.fails}${r.stalls_fail ? ' <small class="muted">ô ' + esc(r.stalls_fail) + '</small>' : ''}</td><td>${esc(wait)}</td><td>${res}</td></tr>`;
 }
@@ -918,7 +926,7 @@ function fillNodeSetup(d) {
   const cur = [...sel.options].map(o => o.value).join();
   if (cur !== nodes.join()) {
     sel.innerHTML = '';
-    nodes.forEach(n => sel.add(new Option((n.startsWith('xp') ? 'Trạm xà phòng ' : 'Ô ') + n.replace(/\D+/, ''), n)));
+    nodes.forEach(n => sel.add(new Option((n.startsWith('xp') ? 'Lối vào ' : 'Ô ') + n.replace(/\D+/, ''), n)));
     if (nodes.includes(had)) sel.value = had; else nsPrefill();
   }
   nsRdStatus();
@@ -972,6 +980,7 @@ function nsPrefill() {
   const n = $('nsNode').value; if (!n) return;
   const xp = n.startsWith('xp'), d = nodeTele;
   document.querySelectorAll('[data-ns]').forEach(l => l.hidden = l.dataset.ns !== (xp ? 'xp' : 'o'));
+  $('nsRadarLbl').textContent = xp ? 'Cảm biến C1 báo có người khi' : 'Radar báo có người khi';
   $('nsNew').value = n.replace(/\D+/, '');
   if (d[n + '_group'] !== undefined) $('nsGroup').value = String(d[n + '_group']);
   if (d[n + '_radar_high'] !== undefined) $('nsRadar').value = d[n + '_radar_high'] ? '1' : '0';

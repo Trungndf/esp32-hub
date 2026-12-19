@@ -1,11 +1,11 @@
 // Node ESP32-C3 SuperMini của hệ thống tắm: một firmware cho cả 2 vai trò
-//   - "o"       : ô tắm (radar RD-03 + cảm biến lưu lượng YF-S201 + van điện từ)
-//   - "xaphong" : trạm phun xà phòng = cảm biến C1 đếm người vào (cảm biến người + bơm + van + phao
-//                 báo mức bình) + cảm biến C2 (người đi ngược từ trong ra thì C1 không đếm, không phun)
-// Không dùng thẻ RFID: cửa khu sạch mở theo chu kỳ nhóm do bộ trung tâm S3 tính.
+//   - "o"      : ô tắm (radar RD-03 + cảm biến lưu lượng YF-S201 + van điện từ)
+//   - "loivao" : lối vào zíc zắc trước phòng tắm: cảm biến C1 (Omron E3JK-DR11) ở cửa lối vào đếm người
+//                vào và bật bơm phun sát trùng; cảm biến C2 ở cuối đường zíc zắc ngắt bơm khi có người
+//                đi ngược từ khu trong ra ngoài. Phao báo mức bình dung dịch (tùy chọn).
+// Không dùng thẻ RFID: S3 tính chu kỳ nhóm và đọc loa ở cửa qua khu sạch.
 // Vai trò, số node, số phòng, khóa phòng... cài qua Serial (115200) và lưu trong flash, xem README.
 // KHÔNG dùng GPIO2/8/9 (chân strapping, GPIO8 là LED onboard), GPIO18/19 (USB nạp code).
-// GPIO4, 6, 7, 10 còn trống (trước đây dùng cho đầu đọc thẻ RC522).
 #pragma once
 #include <Arduino.h>
 
@@ -14,16 +14,18 @@
 #define PIN_FLOW     1    // YF-S201 dây vàng qua cầu chia áp 10k/20k (5V -> 3,3V)
 #define PIN_VALVE    0    // cổng MOSFET van điện từ 12V thường đóng (qua 100 ohm, kéo xuống 10k)
 
-// ---- Trạm xà phòng ----
-#define PIN_SOAP_PRESENCE 3   // radar RD-03 OT1 hoặc cảm biến hồng ngoại (IR thường mức THẤP khi có vật: "radar 0")
-#define PIN_SOAP_PUMP     0   // MOSFET bơm định lượng / bơm màng 12-24V
-#define PIN_SOAP_VALVE    1   // MOSFET van điện từ đường xà phòng (mở cùng lúc với bơm)
-#define PIN_SOAP_LEVEL    21  // phao báo mức bình (nối GND, dùng pull-up nội). Mặc định chạm GND = sắp hết.
-#define PIN_C2            4   // cảm biến C2 (người đi từ trong ra): tia hồng ngoại NPN / tiếp điểm khô, chạm GND = có người
+// ---- Lối vào zíc zắc ----
+// Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY (tiếp điểm khô).
+// Nối COM -> GND của C3, NO -> GPIO (dùng pull-up nội), đặt chế độ Light-ON (có người = tiếp điểm đóng = mức THẤP).
+// KHÔNG nối dây nguồn 220 V của cảm biến gần mạch C3; dây tín hiệu dài nên thêm tụ 100 nF từ GPIO xuống GND.
+#define PIN_C1            3   // C1 ở cửa lối vào: đếm lượt vào + bật bơm (mặc định chạm GND = có người, đổi bằng "c1muc 1")
+#define PIN_C2            4   // C2 ở cuối đường zíc zắc: người đi ngược ra => ngắt bơm (chạm GND = có người)
+#define PIN_PUMP          0   // MOSFET / relay bơm phun sát trùng 12-24V
+#define PIN_LEVEL         21  // phao báo mức bình (nối GND, dùng pull-up nội). Mặc định chạm GND = sắp hết. Không lắp thì để trống.
 
-// ---- UART cấu hình radar RD-03 (cả 2 vai trò). OT1 vẫn nối như trên để báo có người. ----
+// ---- UART cấu hình radar RD-03 (ô tắm). OT1 vẫn nối như trên để báo có người. ----
 #define PIN_RD_RX     20  // C3 nhận  <- chân TX của RD-03
-#define PIN_RD_TX     5   // C3 gửi   -> chân RX của RD-03 (cả ô tắm và trạm xà phòng)
+#define PIN_RD_TX     5   // C3 gửi   -> chân RX của RD-03 (chỉ ô tắm)
 #define RD_CAL_TRIG_X10  40   // hiệu chỉnh tự động: ngưỡng kích hoạt = nhiễu x 4,0
 #define RD_CAL_HOLD_X10  15   //                     ngưỡng duy trì  = nhiễu x 1,5
 #define RD_CAL_TIMEOUT_MS 90000
@@ -36,15 +38,16 @@
 #define DEF_NOPRES_S         5.0f   // xả nước khi không có người quá chừng này giây => KHÔNG ĐẠT
 #define DEF_SESSION_END_S   30      // không người (và không nước) bao lâu thì kết thúc lượt
 #define DEF_FAIL_REPEAT_S   10
-#define DEF_SPRAY_S         15.0f   // thời gian phun xà phòng mỗi người
-#define DEF_SOAP_MIN_S      10.0f   // phun ít nhất chừng này giây mới tính là đã phun
-#define DEF_C2_HOLD_S        5      // C2 vừa thấy người đi ra: C1 không đếm/không phun trong chừng này giây
+#define DEF_SPRAY_S         15.0f   // bơm phun chạy chừng này giây sau mỗi người qua C1 (người sau nối dài thêm)
+#define DEF_WALK_S          20.0f   // đi hết đường zíc zắc (C1 -> C2) tối đa chừng này giây
+#define DEF_C2_HOLD_S        5      // C2 thấy người đi ngược ra: C1 không đếm/không bật bơm trong chừng này giây
 
 #define DEF_PULSES_PER_L   450.0f   // YF-S201: F(Hz) = 7,5 x Q(L/phút) => 450 xung mỗi lít
 #define MIN_FLOW_LPM         0.3f   // dưới mức này coi như nước không chảy
 #define PRESENCE_HOLD_MS    1000    // mất tín hiệu radar ngắn hơn chừng này vẫn coi là có người
-#define SOAP_LEAVE_MS       1500    // trạm: vắng người chừng này thì người kế tiếp được đếm là người mới
-#define C2_DEBOUNCE_MS        50
+#define SENSOR_DEBOUNCE_MS    40    // lọc dội tiếp điểm relay của E3JK (thời gian đáp ứng cảm biến 20 ms)
+#define C1_MIN_GAP_MS        600    // 2 lượt C1 cách nhau ít hơn chừng này coi là 1 người
+#define C2_FWD_MIN_MS       1500    // người đi xuôi phải mất ít nhất chừng này từ C1 tới C2
 #define LEVEL_DEBOUNCE_MS   3000
 
 #define TICK_MS          100

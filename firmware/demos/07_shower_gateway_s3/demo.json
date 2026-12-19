@@ -1,10 +1,10 @@
 {
  "id": "shower-gateway",
- "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
- "version": "2.0.0",
+ "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa qua khu sạch, chuyển dữ liệu lên Hub)",
+ "version": "2.1.0",
  "needsWifi": true,
  "targets": [
   "esp32s3-n16r8"
  ],
- "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06) qua ESP-NOW có mã xác thực, không dùng thẻ RFID. Tính chu kỳ nhóm: người qua C1 (trạm xà phòng) thì khóa cửa từ T1 và đếm ngược (mặc định 7 phút, tính lại mỗi người); chỉ mở T1 khi mọi ô của nhóm đều đạt và số lượt đạt đủ số người vào; ô không đạt thì giữ khóa tới khi tắm lại đạt. Đếm người ra ở T1, ra đủ thì báo nhóm sau. C2 tắt theo 2 khung giờ vào ca. Loa trung tâm MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42. Cửa 1: relay17 reed18 nút21 đếm ra GPIO10; cửa 2: relay1 reed2 nút4 đếm ra GPIO14; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub. Mọi mốc cài trên trang Hub. Sau khi nạp, đặt qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8."
+ "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, lối vào zíc zắc) qua ESP-NOW có mã xác thực, không dùng thẻ RFID. Tính chu kỳ nhóm: người qua C1 (cửa lối vào zíc zắc) thì bắt đầu đếm ngược (mặc định 7 phút, tính lại mỗi người); chỉ khi mọi ô của nhóm đều đạt và số lượt đạt đủ số người vào thì loa mới mời qua khu sạch; ô không đạt thì loa nhắc tắm lại tới khi đạt. Cửa qua khu sạch không khóa, chỉ thông báo bằng loa. Đếm người qua cửa khu sạch (GPIO10 cửa 1, GPIO14 cửa 2, tùy chọn): qua đủ thì báo nhóm sau, qua sớm thì loa nhắc và báo app. C2 tắt theo 2 khung giờ vào ca. Loa trung tâm MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42, đèn xanh 39 đỏ 40 (tùy chọn). Lưu sự kiện vào flash rồi gửi Hub. Mọi mốc cài trên trang Hub. Sau khi nạp, đặt qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8."
 }

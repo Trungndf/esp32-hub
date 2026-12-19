@@ -191,7 +191,7 @@ const COMMANDS = {
     const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
       // bộ trung tâm S3 + node C3
       target_l: [1, 200], valve_mode: [0, 1], offline_accept: [0, 1], door_open_s: [1, 30], door_alarm_s: [0, 600],
-      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 60], soap_min_s: [1, 60], soap_arm_s: [5, 120], volume: [10, 100],
+      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 120], soap_min_s: [1, 60], soap_arm_s: [5, 120], walk_s: [3, 120], volume: [10, 100],
       // chu kỳ nhóm + cảm biến C2 (bản không thẻ)
       grp_countdown_s: [10, 3600], grp_gap_s: [10, 1800], grp_need_pass: [0, 1], grp_out_count: [0, 1], grp_release_s: [10, 3600],
       c2_enabled: [0, 1], c2_hold_s: [1, 60], c2_off1_from: [0, 2359], c2_off1_to: [0, 2359], c2_off2_from: [0, 2359], c2_off2_to: [0, 2359],
@@ -708,7 +708,7 @@ async function handleDeviceEvent(ws, devId, m) {
       if (!m.allowed) spk.onEvent(devId, 'door_deny', { cua: DOOR_VI[door] });
     }
   } else if (m.kind === 'group_cycle') {
-    // Bộ trung tâm S3 (bản không thẻ): kết thúc một chu kỳ nhóm ở cửa T1
+    // Bộ trung tâm S3 (bản không thẻ): kết thúc một chu kỳ nhóm ở cửa qua khu sạch
     const eid = String(m.eid || '').slice(0, 40);
     if (!eid || !int(m.door, 1, 2) || !int(m.in, 0, 10000)) return;
     const n = (v) => int(v, 0, 1e6) ? v : 0;
@@ -716,22 +716,22 @@ async function handleDeviceEvent(ws, devId, m) {
     const dur = n(m.duration_s);
     const stallsOk = typeof m.stalls_fail === 'string' && /^[0-9,]{1,90}$/.test(m.stalls_fail);
     const r = await pool.query(`
-      INSERT INTO group_cycles(device_id, eid, door, n_in, n_out, passes, fails, late, no_c1, forced, released, wait_s, duration_s, stalls_fail, end_reason, ended_at, started_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, now() - make_interval(secs => $16::float8), now() - make_interval(secs => $16::float8 + $17::float8))
+      INSERT INTO group_cycles(device_id, eid, door, n_in, n_out, passes, fails, late, no_c1, forced, released, wait_s, duration_s, stalls_fail, end_reason, ended_at, started_at, early)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, now() - make_interval(secs => $16::float8), now() - make_interval(secs => $16::float8 + $17::float8), $18)
       ON CONFLICT (device_id, eid) DO NOTHING RETURNING *`,
       [devId, eid, m.door, m.in, n(m.out), n(m.passes), n(m.fails), n(m.late), n(m.no_c1), m.forced === true, m.released !== false,
-       n(m.wait_s), dur, stallsOk ? m.stalls_fail : null, txt(m.end, 20) || null, ago, dur]);
+       n(m.wait_s), dur, stallsOk ? m.stalls_fail : null, txt(m.end, 20) || null, ago, dur, n(m.early)]);
     ws.send(JSON.stringify({ type: 'event_ack', eid }));
     if (r.rowCount) {
       const row = r.rows[0];
       broadcast({ type: 'group_cycle', ...row }, devId);
       const short = row.released && grpShortOut(row);
       if (row.forced || short || !row.released)
-        await notify(devId, 'door', row.forced ? `Cửa ${row.door}: chu kỳ nhóm được MỞ CƯỠNG BỨC` : !row.released ? `Cửa ${row.door}: chu kỳ nhóm bị hủy` : `Cửa ${row.door}: số người ra ít hơn số người vào`,
-          `Vào ${row.n_in}, ra ${row.n_out}, đạt ${row.passes}${row.fails ? `, ${row.fails} lần không đạt` : ''}${row.stalls_fail ? ` · ô còn lỗi: ${row.stalls_fail}` : ''}`,
+        await notify(devId, 'door', row.forced ? `Cửa ${row.door}: nhóm được CHO QUA CƯỠNG BỨC` : !row.released ? `Cửa ${row.door}: chu kỳ nhóm bị hủy` : `Cửa ${row.door}: số người qua khu sạch ít hơn số người vào`,
+          `Vào ${row.n_in}, qua ${row.n_out}, đạt ${row.passes}${row.fails ? `, ${row.fails} lần không đạt` : ''}${row.early ? `, ${row.early} lần qua sớm` : ''}${row.stalls_fail ? ` · ô còn lỗi: ${row.stalls_fail}` : ''}`,
           { door: row.door, cycle_id: row.id, forced: row.forced });
     }
-  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link', 'group_alarm'].includes(m.kind)) {
+  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link', 'group_alarm', 'group_early'].includes(m.kind)) {
     // Sự kiện của bộ trung tâm S3 (demo 07): luôn có eid, gửi lại tới khi nhận event_ack
     if (!(await firstSeen(ws, devId, m.eid))) return;
     const ago = num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0;
@@ -751,8 +751,8 @@ async function handleDeviceEvent(ws, devId, m) {
       spk.onEvent(devId, 'soap_skip', { o: m.stall });
     } else if (m.kind === 'soap_low') {
       if (!int(m.station, 1, 64) || typeof m.low !== 'boolean') return;
-      await notify(devId, 'soap', m.low ? `Trạm xà phòng ${m.station}: sắp hết dung dịch` : `Trạm xà phòng ${m.station}: đã châm đầy`,
-        m.low ? 'Cần châm thêm xà phòng. Trong lúc chờ, ô tắm tạm miễn kiểm tra xà phòng.' : 'Trạm hoạt động bình thường trở lại.',
+      await notify(devId, 'soap', m.low ? `Lối vào ${m.station}: bình sát trùng sắp hết` : `Lối vào ${m.station}: đã châm đầy`,
+        m.low ? 'Cần châm thêm dung dịch. Trong lúc chờ, bơm phun không chạy nhưng vẫn đếm người vào.' : 'Bơm phun hoạt động bình thường trở lại.',
         { station: m.station, low: m.low });
       if (m.low) spk.onEvent(devId, 'soap_low', { tram: m.station });
     } else if (m.kind === 'door_alarm') {
@@ -764,16 +764,26 @@ async function handleDeviceEvent(ws, devId, m) {
       if (!int(m.door, 1, 2) || !GRP_BLOCK_VI[m.reason]) return;
       const stalls = typeof m.stalls === 'string' && /^[0-9,]{1,90}$/.test(m.stalls) ? m.stalls : '';
       const why = m.reason === 'o_loi' ? `ô ${stalls} chưa đạt, phải tắm lại` : `mới ${int(m.passes, 0, 1e4) ? m.passes : 0}/${int(m.in, 0, 1e4) ? m.in : 0} lượt đạt`;
-      await notify(devId, 'door', `Cửa ${m.door}: hết giờ nhưng chưa mở`, `${GRP_BLOCK_VI[m.reason]}: ${why}. Cửa giữ khóa tới khi đạt (hoặc người quản lý mở cưỡng bức).`,
+      await notify(devId, 'door', `Cửa ${m.door}: hết giờ nhưng chưa được qua khu sạch`, `${GRP_BLOCK_VI[m.reason]}: ${why}. Loa nhắc tới khi đạt (hoặc người quản lý cho qua cưỡng bức).`,
         { door: m.door, reason: m.reason, stalls });
       spk.onEvent(devId, 'group_hold', { lydo: m.reason === 'o_loi' ? `ô tắm số ${stalls.split(',').join(', ')} chưa đạt` : 'số lượt tắm đạt chưa đủ', cua: `cửa ${m.door}` });
+    } else if (m.kind === 'group_early') {
+      // có người qua cửa khu sạch khi nhóm chưa được mời (cửa không khóa, chỉ có loa)
+      if (!int(m.door, 1, 2)) return;
+      const stalls = typeof m.stalls === 'string' && /^[0-9,]{1,90}$/.test(m.stalls) ? m.stalls : '';
+      const why = GRP_BLOCK_VI[m.reason] || (m.reason === 'cho_het_gio' ? 'Chưa hết giờ tắm' : m.reason === 'o_dang_tam' ? 'Còn ô đang tắm' : 'Chưa được mời');
+      await notify(devId, 'door', `Cửa ${m.door}: có người qua khu sạch khi chưa được phép`,
+        `${why}${stalls ? ` (ô ${stalls})` : ''}. Vào ${int(m.in, 0, 1e4) ? m.in : 0}, đạt ${int(m.passes, 0, 1e4) ? m.passes : 0}.`,
+        { door: m.door, early: true, reason: txt(m.reason, 20) || null, stalls });
+      spk.onEvent(devId, 'group_early', { cua: `cửa ${m.door}` });
     } else if (m.kind === 'node_link') {
       if (!int(m.node, 1, 64) || typeof m.online !== 'boolean') return;
-      const what = m.role === 'xaphong' ? `Trạm xà phòng ${m.node}` : `Ô ${m.node}`;
+      const entry = m.role === 'loivao' || m.role === 'xaphong';
+      const what = entry ? `Lối vào ${m.node}` : `Ô ${m.node}`;
       await notify(devId, 'device', m.online ? `${what}: đã kết nối lại` : `${what}: mất kết nối với bộ trung tâm`,
         m.online ? 'Bộ trung tâm đã nhận lại tín hiệu.' : 'Không nhận được tín hiệu hơn 1 phút. Kiểm tra nguồn điện của node.',
         { node: m.node, online: m.online });
-      if (!m.online) spk.onEvent(devId, 'node_lost', { node: m.role === 'xaphong' ? `Trạm xà phòng số ${m.node}` : `Ô tắm số ${m.node}` });
+      if (!m.online) spk.onEvent(devId, 'node_lost', { node: entry ? `Lối vào số ${m.node}` : `Ô tắm số ${m.node}` });
     }
   }
 }
@@ -1158,6 +1168,7 @@ async function migrate() {
       UNIQUE (device_id, eid)
     );
     CREATE INDEX IF NOT EXISTS idx_group_cycles_ended ON group_cycles(ended_at DESC);
+    ALTER TABLE group_cycles ADD COLUMN IF NOT EXISTS early INT NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS device_events_seen (
       device_id TEXT NOT NULL,
       eid       TEXT NOT NULL,

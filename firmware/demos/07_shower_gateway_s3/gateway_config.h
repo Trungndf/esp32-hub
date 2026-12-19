@@ -1,7 +1,7 @@
 // Bộ trung tâm ESP32-S3 N16R8 của MỘT phòng tắm (demo 07):
-//  - nhận dữ liệu các node C3 (ô tắm, trạm xà phòng) qua ESP-NOW, đọc loa trung tâm,
-//  - tính chu kỳ nhóm và điều khiển 1 hoặc 2 cửa từ T1 vào khu sạch (khóa, công tắc cửa, nút mở bên
-//    trong, cảm biến đếm người ra), không dùng thẻ RFID,
+//  - nhận dữ liệu các node C3 (ô tắm, lối vào zíc zắc) qua ESP-NOW, đọc loa trung tâm,
+//  - tính chu kỳ nhóm cho 1 hoặc 2 cửa qua khu sạch: KHÔNG khóa, chỉ thông báo bằng loa (+ đèn, cảm biến
+//    đếm người qua là tùy chọn), không dùng thẻ RFID,
 //  - lưu sự kiện vào flash (LittleFS) rồi chuyển lên Hub qua WebSocket, xóa khi Hub xác nhận.
 // KHÔNG dùng GPIO35-37 (PSRAM OPI), GPIO19/20 (USB), GPIO0/3/45/46 (strapping), GPIO48/38 (LED RGB).
 #pragma once
@@ -17,38 +17,31 @@
 #define OLED_SCL_PIN 42
 #define OLED_ADDR    0x3C
 
-// ---- Cửa từ T1 vào khu sạch (GPIO9-13 còn trống, trước đây dùng cho đầu đọc thẻ) ----
-struct DoorPins { uint8_t relay, reed, button, out; };
-static const DoorPins DOOR_PINS[2] = {
-  {17, 18, 21, 10},   // cửa 1: relay khóa GPIO17, công tắc cửa (reed) GPIO18, nút mở GPIO21, cảm biến đếm người ra GPIO10
-  {1, 2, 4, 14},      // cửa 2 (nam/nữ riêng): relay GPIO1, reed GPIO2, nút GPIO4, đếm người ra GPIO14
-};
-// Cảm biến đếm người ra (tia hồng ngoại NPN / tiếp điểm khô): chạm GND = có người, dùng pull-up nội
+// ---- Cửa qua khu sạch: không khóa, chỉ thông báo bằng loa ----
+// Cảm biến đếm người qua cửa (tùy chọn, vd Omron E3JK-DR11 tiếp điểm relay COM->GND, NO->GPIO, hoặc tia
+// hồng ngoại NPN): chạm GND = có người, dùng pull-up nội. Không lắp thì đặt grp_out_count = 0 trên Hub.
+static const uint8_t OUT_PINS[2] = {10, 14};   // cửa 1 GPIO10, cửa 2 (nam/nữ riêng) GPIO14
 #define OUT_DEBOUNCE_MS    40
 #define OUT_MIN_GAP_MS    500       // 2 lần cắt tia cách nhau ít hơn chừng này coi là 1 người
-#define PIN_BUZZER    47         // còi chip (active buzzer) qua transistor
-#define PIN_LED_GREEN 39
-#define PIN_LED_RED   40
-#define RELAY_ACTIVE_HIGH_DEFAULT true   // relay hút (= mở khóa) khi chân lên mức CAO; đổi bằng lệnh "rele 0"
+#define PIN_LED_GREEN 39         // đèn xanh (tùy chọn): đang mời nhóm qua khu sạch
+#define PIN_LED_RED   40         // đèn đỏ (tùy chọn): chưa được qua (ô lỗi / thiếu lượt đạt / có người qua sớm)
 
 // ---- Giá trị mặc định, cài lại được trên trang Hub (lưu flash S3, S3 gửi xuống các node) ----
 #define DEF_TARGET_L       20.0f
 #define DEF_NOPRES_S        5.0f
 #define DEF_SESSION_END_S  30.0f
 #define DEF_FAIL_REPEAT_S  10.0f
-#define DEF_DOOR_OPEN_S     5.0f    // nút mở / lệnh mở tay: mở khóa 5 giây
-#define DEF_DOOR_ALARM_S   30.0f    // cửa mở quá 30 giây (ngoài lúc nhóm đang ra) => còi + báo app (0 = tắt)
-#define DEF_SPRAY_S        15.0f
-#define DEF_SOAP_MIN_S     10.0f
+#define DEF_SPRAY_S        15.0f    // lối vào: bơm phun chạy chừng này giây sau mỗi người qua C1
+#define DEF_WALK_S         20.0f    // lối vào: đi hết đường zíc zắc (C1 -> C2) tối đa chừng này giây
 #define DEF_VOLUME         80.0f    // âm lượng loa (%)
 // Chu kỳ nhóm (theo "Nguyên lý vận hành nhà tắm thông minh theo thiết kế tập thể")
-#define DEF_GRP_COUNTDOWN_S 420.0f  // đếm ngược mở T1 tính từ người cuối qua C1 (7 phút)
+#define DEF_GRP_COUNTDOWN_S 420.0f  // đếm ngược tới lúc mời qua khu sạch, tính từ người cuối qua C1 (7 phút)
 #define DEF_GRP_GAP_S       120.0f  // 2 người liên tiếp cách nhau tối đa 2 phút, quá thì báo "vào muộn"
-#define DEF_GRP_NEED_PASS     1.0f  // 1: số lượt đạt phải >= số người C1 đếm mới mở cửa
-#define DEF_GRP_OUT_COUNT     1.0f  // 1: có cảm biến đếm người ra ở T1 (ra đủ mới báo nhóm sau)
-#define DEF_GRP_RELEASE_S   300.0f  // T1 mở tối đa chừng này giây cho nhóm ra rồi khóa lại
+#define DEF_GRP_NEED_PASS     1.0f  // 1: số lượt đạt phải >= số người C1 đếm mới mời qua khu sạch
+#define DEF_GRP_OUT_COUNT     1.0f  // 1: có cảm biến đếm người qua cửa khu sạch (qua đủ mới báo nhóm sau)
+#define DEF_GRP_RELEASE_S   300.0f  // sau khi mời qua, tối đa chừng này giây thì báo nhóm sau
 #define DEF_C2_ENABLED        1.0f
-#define DEF_C2_HOLD_S         5.0f  // C2 thấy người đi ra: C1 không đếm trong 5 giây
+#define DEF_C2_HOLD_S         5.0f  // C2 thấy người đi ngược ra: ngắt bơm, C1 không đếm trong 5 giây
 #define DEF_C2_OFF1_FROM    630.0f  // khung giờ tắt C2 (giờ phút dạng HHMM): 06:30-07:30
 #define DEF_C2_OFF1_TO      730.0f
 #define DEF_C2_OFF2_FROM   1330.0f  // 13:30-14:15
