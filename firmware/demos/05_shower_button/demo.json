@@ -1,0 +1,10 @@
+{
+ "id": "shower-button",
+ "name": "Hệ thống tắm – demo công tắc + thẻ RFID (6 ô)",
+ "version": "3.2.0",
+ "needsWifi": true,
+ "targets": [
+  "esp32s3-n16r8"
+ ],
+ "description": "Bản mô phỏng 6 ô tắm, định danh người tắm bằng thẻ RFID. Mỗi ô: công tắc giả lập radar (nhấn giữ = có người), công tắc giả lập lưu lượng (số giây giữ = lượng nước), đầu đọc RC522. Người vào ô quẹt thẻ; chưa quẹt thì nước không được tính. Mỗi lượt tắm (thẻ, ô, đạt/không đạt, số giây) được gửi về Hub, xem ở tab Lượt tắm. Chân radar/nước: 39/40, 9/10, 11/12, 13/8, 17/18, 21/47. RC522: SCK4 MOSI5 MISO6, CS 1/2/14/3/43/0. Loa MAX98357A BCLK15/LRC16/DIN7, OLED SDA41/SCL42. Các mốc (lượng nước cần đạt, ngưỡng không có người, thời gian kết thúc lượt, nhắc lại) cài trên trang Hub. Chỉ cho ESP32-S3 N16R8."
+}

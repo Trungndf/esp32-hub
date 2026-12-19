@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hub Tắm</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#7c3aed">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub Tắm">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root { --bg:#f6f4ff; --card:#ffffff; --text:#1e1b3a; --muted:#7a7699; --line:#ebe8f7;
+          --g1:#7c3aed; --g2:#ec4899; --g3:#06b6d4; --accent:#7c3aed; --grad:linear-gradient(135deg,var(--g1),var(--g2));
+          --ok:#10b981; --err:#f43f5e; --warn:#f59e0b; --info:#3b82f6;
+          --ok-bg:#dcfce7; --err-bg:#ffe4e6; --run-bg:#e0e7ff; --warn-bg:#fef3c7; --mut-bg:#f1f0f8;
+          --sh:0 6px 24px rgba(124,58,237,.08), 0 1px 3px rgba(30,27,58,.06); --r:22px }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d0b1e; --card:#17142e; --text:#f1efff; --muted:#a29dc4; --line:#2a2550; --accent:#a78bfa;
+            --ok-bg:#0f3a2c; --err-bg:#43121f; --run-bg:#1e2350; --warn-bg:#3d2c0b; --mut-bg:#211d40; --sh:0 6px 24px rgba(0,0,0,.35) }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+  [hidden] { display:none !important }
+  html, body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif }
+  /* ---- thanh trên dạng gradient ---- */
+  header { position:sticky; top:0; z-index:5; background:var(--grad); color:#fff; border-radius:0 0 28px 28px;
+           padding:calc(env(safe-area-inset-top) + 14px) 18px 16px; box-shadow:0 10px 30px rgba(124,58,237,.25) }
+  header .hrow { display:flex; align-items:center; gap:10px; max-width:720px; margin:0 auto }
+  header small { opacity:.85; font-size:13px; display:block }
+  header h1 { font-size:24px; margin:0; font-weight:800; letter-spacing:-.02em }
+  .live { margin-left:auto; display:flex; align-items:center; gap:6px; font-size:12px; background:rgba(255,255,255,.18); padding:5px 10px; border-radius:20px; backdrop-filter:blur(6px) }
+  header .site { max-width:720px; margin:12px auto 0; display:flex }
+  header select { flex:1; appearance:none; -webkit-appearance:none; border:0; border-radius:14px; padding:10px 38px 10px 14px; font:inherit; font-weight:600; color:#fff;
+    background:rgba(255,255,255,.18) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center }
+  header select option { color:#1e1b3a }
+  main { padding:16px 14px calc(env(safe-area-inset-bottom) + 100px); max-width:720px; margin:0 auto }
+  /* ---- thanh điều hướng nổi ---- */
+  nav { position:fixed; left:14px; right:14px; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:5; max-width:520px; margin:0 auto;
+        background:color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+        border:1px solid var(--line); border-radius:26px; display:flex; padding:6px; box-shadow:0 12px 32px rgba(30,27,58,.16) }
+  nav button { flex:1; background:none; border:0; color:var(--muted); padding:7px 0 5px; font:inherit; font-size:11px; font-weight:600; position:relative; border-radius:20px; transition:all .2s }
+  nav button svg { display:block; margin:0 auto 2px; width:22px; height:22px }
+  nav button.on { color:#fff; background:var(--grad); box-shadow:0 6px 16px rgba(236,72,153,.35) }
+  .badge { position:absolute; top:2px; left:calc(50% + 6px); background:var(--err); color:#fff; border-radius:10px; font-size:10px; padding:1px 6px; min-width:18px; border:2px solid var(--card) }
+  select, input, button.btn { font:inherit; padding:10px 14px; border-radius:14px; border:1.5px solid var(--line); background:var(--card); color:var(--text) }
+  input:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent) }
+  button.btn { background:var(--grad); color:#fff; border:0; cursor:pointer; font-weight:700; box-shadow:0 6px 16px rgba(124,58,237,.25) }
+  button.btn.sec { background:var(--mut-bg); color:var(--text); box-shadow:none }
+  .card { background:var(--card); border-radius:var(--r); padding:16px 18px; margin-bottom:14px; box-shadow:var(--sh) }
+  .card h2 { font-size:18px; margin:0 0 4px; font-weight:800; letter-spacing:-.01em }
+  .card h3 { font-size:12px; margin:16px 0 8px; color:var(--accent); font-weight:800; text-transform:uppercase; letter-spacing:.08em }
+  .muted { color:var(--muted); font-size:13px }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap }
+  .sp { margin-left:auto }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--err); display:inline-block; box-shadow:0 0 0 3px color-mix(in srgb, var(--err) 25%, transparent) }
+  .dot.on { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent) }
+  header .dot { box-shadow:none } header .dot:not(.on) { background:#fecdd3 } header .dot.on { background:#6ee7b7; animation:pulse 2s infinite }
+  @keyframes pulse { 50% { box-shadow:0 0 0 5px rgba(110,231,183,.25) } }
+  /* ---- tổng hợp hôm nay ---- */
+  .sum { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:14px }
+  .sum div { background:var(--card); border-radius:18px; padding:12px 8px; text-align:center; box-shadow:var(--sh) }
+  .sum b { display:block; font-size:22px; font-weight:800; line-height:1.15 }
+  .sum span { font-size:11px; color:var(--muted); font-weight:600 }
+  .sum .c1 b { background:var(--grad); -webkit-background-clip:text; background-clip:text; color:transparent }
+  .sum .c2 b { color:var(--ok) } .sum .c3 b { color:var(--err) } .sum .c4 b { color:var(--g3) }
+  /* ---- phòng tắm và ô ---- */
+  .room { background:var(--mut-bg); border-radius:18px; padding:12px 14px; margin-top:10px }
+  .room .rn { font-weight:800; font-size:15px }
+  .chip { font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; background:var(--card); color:var(--muted) }
+  .chip.on { background:var(--ok-bg); color:var(--ok) } .chip.off { background:var(--err-bg); color:var(--err) }
+  .extras { margin-top:8px; display:flex; flex-direction:column; gap:4px; font-size:13px }
+  .stalls { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:8px; margin-top:10px }
+  .stall { background:var(--card); border-radius:16px; padding:9px 10px; font-size:12px; min-height:70px; border:2px solid transparent; position:relative }
+  .stall b { font-size:15px; display:block; font-weight:800 }
+  .stall .st { display:inline-block; margin-top:2px; font-weight:700 }
+  .stall.dang_tam { background:var(--run-bg); border-color:#818cf8 } .stall.dang_tam .st { color:#6366f1 }
+  .stall.dat { background:var(--ok-bg); border-color:var(--ok) } .stall.dat .st { color:var(--ok) }
+  .stall.khong_dat { background:var(--err-bg); border-color:var(--err) } .stall.khong_dat .st { color:var(--err) }
+  .stall.mat_ket_noi { opacity:.6; border-style:dashed; border-color:var(--muted) }
+  .kpis { display:flex; gap:6px; font-size:12px; margin-top:8px; flex-wrap:wrap }
+  .kpis span { background:var(--card); border-radius:12px; padding:4px 10px; font-weight:600 }
+  .kpis span b { font-size:14px }
+  /* ---- danh sách ---- */
+  .item { display:flex; gap:12px; padding:12px 0; border-bottom:1px solid var(--line) }
+  .item:last-child { border-bottom:0 }
+  .ico { width:42px; height:42px; border-radius:14px; flex:none; display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; font-weight:800 }
+  .ico.stall_fail, .ico.deny { background:linear-gradient(135deg,#fb7185,#e11d48) } .ico.session { background:linear-gradient(135deg,#818cf8,#7c3aed) }
+  .ico.door, .ico.ok { background:linear-gradient(135deg,#34d399,#059669) } .ico.test { background:linear-gradient(135deg,#cbd5e1,#94a3b8) }
+  .ico.soap { background:linear-gradient(135deg,#22d3ee,#0891b2) } .ico.device { background:linear-gradient(135deg,#fbbf24,#d97706) }
+  .item .t { font-weight:700 } .item .b { font-size:13px; white-space:pre-line; margin-top:2px }
+  .item.new { background:linear-gradient(90deg, color-mix(in srgb, var(--g2) 8%, transparent), transparent); margin:0 -18px; padding-left:18px; padding-right:18px }
+  .item.new .t::after { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--g2); margin-left:6px; vertical-align:middle }
+  .seg { display:flex; gap:8px; overflow-x:auto; margin:0 -14px 12px; padding:2px 14px 4px; scrollbar-width:none }
+  .seg::-webkit-scrollbar { display:none }
+  .seg button { flex:none; background:var(--card); border:0; padding:9px 16px; font:inherit; font-size:13px; font-weight:700; color:var(--muted); border-radius:20px; box-shadow:var(--sh); white-space:nowrap }
+  .seg button.on { background:var(--grad); color:#fff }
+  .res-dat { color:var(--ok); font-weight:700 } .res-khong_dat { color:var(--err); font-weight:700 } .res-chua_dat { color:var(--muted); font-weight:700 }
+  /* ---- đăng nhập ---- */
+  #loginView { min-height:100vh; background:var(--grad); padding:calc(env(safe-area-inset-top) + 10vh) 18px 24px; position:relative; overflow:hidden }
+  #loginView::before, #loginView::after { content:""; position:absolute; border-radius:50%; filter:blur(10px); opacity:.45 }
+  #loginView::before { width:260px; height:260px; background:#22d3ee; top:-80px; right:-80px }
+  #loginView::after { width:220px; height:220px; background:#fbbf24; bottom:-60px; left:-70px }
+  .login { max-width:380px; margin:0 auto; position:relative; z-index:1 }
+  .login .head { text-align:center; color:#fff; margin-bottom:22px }
+  .login .head img { border-radius:22px; box-shadow:0 12px 30px rgba(0,0,0,.25) }
+  .login .head h1 { margin:12px 0 2px; font-size:28px; font-weight:800 }
+  .login form { background:var(--card); border-radius:26px; padding:22px; box-shadow:0 20px 50px rgba(30,27,58,.3) }
+  .login input { width:100%; margin-bottom:12px }
+  .err { color:var(--err); font-size:13px }
+  input[type=checkbox] { accent-color:var(--g1) }
+  .toast { position:fixed; left:12px; right:12px; top:calc(env(safe-area-inset-top) + 10px); z-index:9; background:var(--card); border-radius:18px;
+           border-left:6px solid var(--accent); padding:12px 14px; box-shadow:0 12px 32px rgba(30,27,58,.25); max-width:560px; margin:0 auto; animation:drop .3s ease }
+  @keyframes drop { from { transform:translateY(-20px); opacity:0 } }
+  .toast.stall_fail { border-left-color:var(--err) } .toast.door { border-left-color:var(--ok) } .toast.soap, .toast.device { border-left-color:var(--warn) }
+  label.sw { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--line) }
+  label.sw:last-child { border-bottom:0 }
+  label.sw span { flex:1 }
+  label.sw input { order:2; appearance:none; -webkit-appearance:none; width:50px; height:30px; border-radius:20px; background:var(--line); position:relative; flex:none; border:0; padding:0; cursor:pointer; transition:background .2s }
+  label.sw input::after { content:""; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%; background:#fff; box-shadow:0 2px 4px rgba(0,0,0,.2); transition:transform .2s }
+  label.sw input:checked { background:var(--grad) } label.sw input:checked::after { transform:translateX(20px) }
+  .me { display:flex; align-items:center; gap:12px }
+  .ava { width:48px; height:48px; border-radius:16px; background:var(--grad); color:#fff; display:grid; place-items:center; font-weight:800; font-size:20px }
+  .empty { text-align:center; color:var(--muted); padding:28px 0 }
+  .empty::before { content:"✨"; display:block; font-size:30px; margin-bottom:6px }
+</style>
+</head>
+<body>
+
+<div id="loginView" hidden><div class="login">
+  <div class="head"><img src="/icons/icon-192.png" alt="" width="80" height="80"><h1>Hub Tắm</h1>
+    <div style="opacity:.9">Giám sát nhà tắm và khu sạch</div></div>
+  <form id="loginForm">
+    <input id="lu" placeholder="Tên đăng nhập hoặc email" autocomplete="username" autocapitalize="none" required>
+    <input id="lp" type="password" placeholder="Mật khẩu" autocomplete="current-password" required>
+    <label class="row muted" style="margin-bottom:12px"><input type="checkbox" id="lr" checked style="width:auto"> Ghi nhớ đăng nhập 30 ngày</label>
+    <button class="btn" style="width:100%">Đăng nhập</button>
+    <div class="err" id="loginErr" style="margin-top:8px"></div>
+  </form>
+</div></div>
+
+<div id="appView" hidden>
+  <header>
+    <div class="hrow">
+      <div><small id="hHello">Xin chào 👋</small><h1 id="hTitle">Tổng quan</h1></div>
+      <span class="live"><span class="dot" id="wsDot" title="Kết nối realtime"></span><span id="wsTxt">Đang nối</span></span>
+    </div>
+    <div class="site"><select id="siteSel"></select></div>
+  </header>
+  <main>
+    <!-- Tổng quan: site → khu → phòng tắm → ô -->
+    <section id="pgHome"></section>
+
+    <!-- Thông báo -->
+    <section id="pgNoti" hidden>
+      <div class="seg" id="notiKind">
+        <button data-k="" class="on">Tất cả</button><button data-k="stall_fail">Không đạt</button><button data-k="session">Lượt tắm</button><button data-k="door">Khu sạch</button><button data-k="soap">Xà phòng</button><button data-k="device">Thiết bị</button>
+      </div>
+      <div class="card" id="notiList"></div>
+      <button class="btn sec" id="notiMore" style="width:100%" hidden>Xem thêm</button>
+    </section>
+
+    <!-- Lịch sử hôm nay -->
+    <section id="pgLog" hidden>
+      <div class="seg" id="logSeg"><button data-v="sess" class="on">Lượt tắm</button><button data-v="door">Vào khu sạch</button><button data-v="soap">Xà phòng</button></div>
+      <div class="row" style="margin-bottom:10px"><input type="date" id="logDay" style="flex:1"><select id="logRes"><option value="">Mọi kết quả</option><option value="dat">Đạt</option><option value="khong_dat">Không đạt</option><option value="chua_dat">Chưa đạt</option></select></div>
+      <div class="card" id="logList"></div>
+    </section>
+
+    <!-- Cài đặt -->
+    <section id="pgSet" hidden>
+      <div class="card">
+        <h2>Thông báo trên điện thoại</h2>
+        <div class="muted" id="pushState">Đang kiểm tra…</div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="pushOn">Bật thông báo</button><button class="btn sec" id="pushOff" hidden>Tắt trên máy này</button><button class="btn sec" id="pushTest" hidden>Gửi thử</button></div>
+        <div class="muted" id="iosHint" style="margin-top:10px" hidden>iPhone/iPad: mở trang này bằng Safari, bấm nút Chia sẻ → <b>Thêm vào MH chính</b>, rồi mở app Hub Tắm từ màn hình chính và bấm "Bật thông báo" (cần iOS 16.4 trở lên).</div>
+      </div>
+      <div class="card">
+        <h2>Nhận thông báo về</h2>
+        <label class="sw"><input type="checkbox" data-kind="stall_fail"> <span><b>Ô tắm không đạt</b><br><span class="muted">Xả nước khi không có người trong ô</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="session"> <span><b>Lượt tắm hoàn thành</b><br><span class="muted">Kết thúc lượt: đạt / không đạt / chưa đủ nước</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="door"> <span><b>Quẹt thẻ vào khu sạch</b><br><span class="muted">Được mở cửa, bị từ chối, cửa mở quá lâu</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="soap"> <span><b>Xà phòng</b><br><span class="muted">Vào ô khi chưa phun xà phòng, trạm sắp hết dung dịch</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="device"> <span><b>Thiết bị mất kết nối</b><br><span class="muted">Ô tắm hoặc trạm xà phòng không liên lạc được với bộ trung tâm</span></span></label>
+        <div class="muted" style="margin-top:6px">Chỉ nhận thông báo của các site bạn được phân quyền.</div>
+      </div>
+      <div class="card">
+        <h2>Tài khoản</h2>
+        <div class="me"><span class="ava" id="meAva">?</span><div><b id="meName"></b><div class="muted" id="meRole"></div></div>
+          <a class="sp" id="adminLink" href="/" hidden>Trang quản trị →</a></div>
+        <div class="row" style="margin-top:10px"><button class="btn sec" id="logout">Đăng xuất</button></div>
+      </div>
+      <div class="card" id="installCard" hidden>
+        <h2>Cài app</h2>
+        <div class="muted">Thêm Hub Tắm vào màn hình chính để mở nhanh như một ứng dụng.</div>
+        <button class="btn" id="installBtn" style="margin-top:8px">Cài đặt</button>
+      </div>
+    </section>
+  </main>
+  <nav>
+    <button data-pg="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Tổng quan</button>
+    <button data-pg="noti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Thông báo<span class="badge" id="notiBadge" hidden></span></button>
+    <button data-pg="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg>Lịch sử</button>
+    <button data-pg="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Cài đặt</button>
+  </nav>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const tm = t => t ? new Date(t).toLocaleString('vi-VN', { hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit' }) : '';
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối' };
+const SOAP = { ok:'đã phun xà phòng', none:'chưa phun xà phòng', waived:'miễn xà phòng', unknown:'xà phòng: không rõ' };
+const RES = { dat:'Đạt', khong_dat:'Không đạt', chua_dat:'Chưa đạt' };
+const KIND_ICO = { stall_fail:'✕', session:'🚿', door:'🚪', soap:'🧴', device:'📡', test:'🔔' };
+const PAGES = { home:'Tổng quan', noti:'Thông báo', log:'Lịch sử', set:'Cài đặt' };
+
+let me = null, sites = [], people = {}, notis = [], ws = null, page = 'home', notiKind = '', logView = 'sess';
+const lastRead = () => parseInt(localStorage.getItem('hubtam_read') || '0');
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
+  if (r.status === 401 && path !== '/api/auth/login') { showLogin(); throw new Error('Phiên đăng nhập đã hết hạn'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Lỗi ' + r.status);
+  return j;
+}
+
+/* ---------- Đăng nhập ---------- */
+function showLogin() { $('appView').hidden = true; $('loginView').hidden = false; if (ws) { ws.onclose = null; ws.close(); ws = null; } }
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginErr').textContent = '';
+  try {
+    await api('/api/auth/login', 'POST', { username: $('lu').value.trim(), password: $('lp').value, remember: $('lr').checked });
+    $('lp').value = ''; start();
+  } catch (err) { $('loginErr').textContent = err.message; }
+};
+$('logout').onclick = async () => { await api('/api/auth/logout', 'POST').catch(() => {}); showLogin(); };
+
+async function start() {
+  try { me = await api('/api/auth/me'); } catch { return showLogin(); }
+  $('loginView').hidden = true; $('appView').hidden = false;
+  const shown = me.full_name || me.username;
+  $('meName').textContent = shown; $('meAva').textContent = (shown || '?').trim().split(' ').pop().slice(0, 1).toUpperCase();
+  const h = new Date().getHours(); $('hHello').textContent = (h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối') + ', ' + shown + ' 👋';
+  $('meRole').textContent = { admin:'Quản trị viên', operator:'Điều khiển', viewer:'Chỉ xem' }[me.role] || me.role;
+  $('adminLink').hidden = me.role !== 'admin';
+  document.querySelectorAll('[data-kind]').forEach(c => c.checked = me.notify_kinds.includes(c.dataset.kind));
+  $('logDay').value = today();
+  await Promise.all([loadSites(), loadPeople()]);
+  await loadNotis();
+  connectWs();
+  go((location.hash === '#thong-bao') ? 'noti' : page);
+  pushStatus();
+}
+
+/* ---------- Điều hướng ---------- */
+function go(p) {
+  page = p;
+  for (const k of Object.keys(PAGES)) $('pg' + k[0].toUpperCase() + k.slice(1)).hidden = k !== p;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.pg === p));
+  $('hTitle').textContent = PAGES[p];
+  if (p === 'noti') { renderNotis(); markRead(); }
+  if (p === 'log') loadLog();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => go(b.dataset.pg));
+window.addEventListener('hashchange', () => { if (location.hash === '#thong-bao') { loadNotis().then(() => go('noti')); } });
+
+/* ---------- Site ---------- */
+const siteId = () => parseInt($('siteSel').value) || 0;
+async function loadSites() {
+  sites = await api('/api/sites');
+  const saved = localStorage.getItem('hubtam_site') || '';
+  $('siteSel').innerHTML = `<option value="">Tất cả site</option>` + sites.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  $('siteSel').value = sites.some(s => String(s.id) === saved) ? saved : '';
+  renderHome();
+}
+$('siteSel').onchange = () => { localStorage.setItem('hubtam_site', $('siteSel').value); renderHome(); loadNotis(); if (page === 'log') loadLog(); };
+async function loadPeople() { try { (await api('/api/shower/people')).forEach(p => people[p.card_uid] = p.name); } catch {} }
+
+function stallsOf(d) {
+  const t = d.last_data || {}, out = [];
+  for (const k of Object.keys(t)) { const m = /^o(\d+)_state$/.exec(k); if (m) out.push(+m[1]); }
+  return out.sort((a, b) => a - b).map(n => {
+    const g = k => t['o' + n + '_' + k];
+    const l = g('water_l');
+    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: l ?? g('water_s'), unit: l != null ? ' L' : ' s', card: g('card'), soap: g('soap') };
+  });
+}
+// Trạm xà phòng + cửa khu sạch (bộ trung tâm S3)
+function extrasOf(d) {
+  const t = d.last_data || {}, out = [];
+  for (const k of Object.keys(t)) {
+    let m = /^xp(\d+)_state$/.exec(k);
+    if (m) { const g = x => t['xp' + m[1] + '_' + x];
+      out.push(`🧴 Trạm ${m[1]}: ${!g('online') ? '<b style="color:var(--err)">mất kết nối</b>' : g('level_low') ? '<b style="color:var(--err)">sắp hết dung dịch</b>' : g('state') === 'dang_phun' ? 'đang phun' : 'sẵn sàng'}${g('sprays') ? ` · ${g('sprays')} lượt phun` : ''}`); }
+    m = /^d(\d+)_mode$/.exec(k);
+    if (m) { const g = x => t['d' + m[1] + '_' + x];
+      out.push(`🚪 Cửa ${m[1]}: ${g('mode') === 'locked' ? 'đang khóa' : g('mode') === 'open' ? 'luôn mở' : g('unlocked') ? 'đang mở khóa' : 'tự động'}${g('open') && g('mode') !== 'open' ? ' · cửa đang mở' : ''}`); }
+  }
+  if (t.soap_waived && t.cfg && t.cfg.soap_required) out.push('<span style="color:var(--err)">Đang tạm miễn kiểm tra xà phòng</span>');
+  return out;
+}
+function renderHome() {
+  const list = sites.filter(s => !siteId() || s.id === siteId());
+  if (!list.length) {
+    $('pgHome').innerHTML = `<div class="card empty">${sites.length ? 'Không có site được chọn.' : 'Bạn chưa được phân quyền site nào.<br>Hãy nhờ quản trị viên thêm site cho tài khoản này.'}</div>`;
+    return;
+  }
+  const all = list.flatMap(s => s.rooms.flatMap(r => r.devices));
+  const sum = all.reduce((a, d) => { const t = d.today || {}; a.s += +t.sessions || 0; a.p += +t.passed || 0; a.f += +t.fails || 0; return a; }, { s: 0, p: 0, f: 0 });
+  const busy = all.flatMap(stallsOf).filter(st => st.state === 'dang_tam').length;
+  $('pgHome').innerHTML = `<div class="sum"><div class="c1"><b>${sum.s}</b><span>Lượt tắm</span></div><div class="c2"><b>${sum.s ? Math.round(sum.p * 100 / sum.s) + '%' : '–'}</b><span>Tỷ lệ đạt</span></div>
+    <div class="c3"><b>${sum.f}</b><span>Vi phạm</span></div><div class="c4"><b>${busy}</b><span>Đang tắm</span></div></div>` + list.map(s => {
+    const areas = [...new Set(s.rooms.map(r => r.area))];
+    return `<div class="card"><h2>${esc(s.name)}</h2>${s.address ? `<div class="muted">${esc(s.address)}</div>` : ''}
+      ${areas.map(a => `<h3>${esc(a)}</h3>` + s.rooms.filter(r => r.area === a).map(roomHtml).join('')).join('') || '<div class="muted">Chưa có phòng tắm.</div>'}</div>`;
+  }).join('');
+}
+function roomHtml(r) {
+  const devs = r.devices;
+  const on = devs.some(d => d.online);
+  const today = devs.reduce((a, d) => { const t = d.today || {}; a.s += +t.sessions || 0; a.p += +t.passed || 0; a.f += +t.fails || 0; return a; }, { s: 0, p: 0, f: 0 });
+  const tl = devs.map(d => d.last_data && d.last_data.target_l).find(v => v != null);
+  const target = tl != null ? tl + ' L' : devs.map(d => d.last_data && d.last_data.target_s).find(v => v != null);
+  const extras = devs.flatMap(extrasOf);
+  const stalls = devs.flatMap(stallsOf);
+  return `<div class="room">
+    <div class="row"><span class="rn">${esc(r.name)}</span><span class="chip ${devs.length ? (on ? 'on' : 'off') : ''}">${devs.length ? (on ? '● Online' : '● Mất kết nối') : 'Chưa gán thiết bị'}</span>
+      ${target != null ? `<span class="muted sp">🎯 ${esc(target)}${tl != null ? '' : ' s'}</span>` : ''}</div>
+    ${extras.length ? `<div class="extras">${extras.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
+    <div class="kpis"><span>🚿 <b>${today.s}</b> lượt</span><span style="color:var(--ok)">✓ Đạt <b>${today.p}</b></span><span style="color:var(--err)">⚠ Vi phạm <b>${today.f}</b></span></div>
+    ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b><span class="st">${esc(STATE[st.state] || st.state || '—')}</span>
+      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+/* ---------- Thông báo ---------- */
+async function loadNotis(before) {
+  const q = new URLSearchParams({ limit: 50 });
+  if (siteId()) q.set('site', siteId());
+  if (notiKind) q.set('kind', notiKind);
+  if (before) q.set('before', before);
+  const rows = await api('/api/notifications?' + q);
+  notis = before ? notis.concat(rows) : rows;
+  $('notiMore').hidden = rows.length < 50;
+  renderNotis(); updateBadge();
+}
+function notiHtml(n, read) {
+  const ok = n.kind === 'door' && n.data && n.data.allowed === false ? 'deny' : n.kind;
+  return `<div class="item ${n.id > read ? 'new' : ''}"><div class="ico ${esc(ok)}">${n.kind === 'door' ? (ok === 'deny' ? '⛔' : '🚪') : KIND_ICO[n.kind] || '🔔'}</div>
+    <div style="flex:1;min-width:0"><div class="t">${esc(n.title)}</div><div class="muted">${esc(n.place || '')} · ${tm(n.ts)}</div><div class="b">${esc(n.body || '')}</div></div></div>`;
+}
+function renderNotis() {
+  const read = lastRead();
+  $('notiList').innerHTML = notis.map(n => notiHtml(n, read)).join('') || '<div class="empty">Chưa có thông báo.</div>';
+}
+function updateBadge() {
+  const c = notis.filter(n => n.id > lastRead()).length;
+  $('notiBadge').hidden = !c || page === 'noti'; $('notiBadge').textContent = c > 99 ? '99+' : c;
+  if (navigator.setAppBadge) (c && page !== 'noti' ? navigator.setAppBadge(c) : navigator.clearAppBadge()).catch(() => {});
+}
+function markRead() { const m = Math.max(0, ...notis.map(n => +n.id)); if (m > lastRead()) localStorage.setItem('hubtam_read', m); updateBadge(); }
+$('notiKind').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  notiKind = b.dataset.k; $('notiKind').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); loadNotis(); };
+$('notiMore').onclick = () => loadNotis(notis.length ? notis[notis.length - 1].id : undefined);
+
+/* ---------- Lịch sử ---------- */
+async function loadLog() {
+  const q = new URLSearchParams({ from: $('logDay').value || today(), to: $('logDay').value || today(), limit: 300 });
+  if (siteId()) q.set('site', siteId());
+  $('logRes').hidden = logView !== 'sess';
+  try {
+    if (logView === 'sess') {
+      if ($('logRes').value) q.set('result', $('logRes').value);
+      const rows = await api('/api/shower/sessions?' + q);
+      $('logList').innerHTML = rows.map(r => `<div class="item"><div class="ico ${r.result === 'dat' ? 'ok' : r.result === 'khong_dat' ? 'deny' : 'test'}">${r.result === 'dat' ? '✓' : r.result === 'khong_dat' ? '✕' : '…'}</div>
+        <div style="flex:1"><div class="t">${esc(r.person_name || (r.card_uid ? 'Thẻ ' + r.card_uid : 'Không quẹt thẻ'))} · Ô ${r.stall}</div>
+        <div class="muted">${esc(r.place)} · ${tm(r.started_at)} → ${tm(r.ended_at).slice(0, 5)}</div>
+        <div class="b"><span class="res-${esc(r.result)}">${RES[r.result] || esc(r.result)}</span> · nước ${r.water_l != null ? esc(r.water_l) + '/' + esc(r.target_l) + ' L' : esc(r.water_s) + '/' + esc(r.target_s)}${r.fails ? ` · ${r.fails} lần vi phạm` : ''}${r.soap ? ` · ${SOAP[r.soap] || esc(r.soap)}` : ''}</div></div></div>`).join('')
+        || '<div class="empty">Không có lượt tắm trong ngày này.</div>';
+    } else if (logView === 'soap') {
+      const rows = await api('/api/shower/soaps?' + q);
+      $('logList').innerHTML = rows.map(r => `<div class="item"><div class="ico ${r.ok ? 'ok' : 'deny'}">🧴</div>
+        <div style="flex:1"><div class="t">${esc(r.person_name || 'Thẻ ' + r.card_uid)} · Trạm ${r.station}</div>
+        <div class="muted">${esc(r.place)} · ${tm(r.ts)}</div><div class="b">${r.ok ? '<span class="res-dat">Đã phun đủ</span>' : '<span class="res-khong_dat">Phun chưa đủ</span>'} · ${esc(r.sprayed_s)} giây</div></div></div>`).join('')
+        || '<div class="empty">Chưa có lượt phun xà phòng trong ngày này.</div>';
+    } else {
+      const rows = await api('/api/shower/doors?' + q);
+      $('logList').innerHTML = rows.map(r => `<div class="item"><div class="ico ${r.allowed ? 'ok' : 'deny'}">${r.allowed ? '🚪' : '⛔'}</div>
+        <div style="flex:1"><div class="t">${esc(r.person_name || (r.card_uid ? 'Thẻ ' + r.card_uid : 'Không rõ thẻ'))}</div>
+        <div class="muted">${esc(r.place)} · ${tm(r.ts)}</div><div class="b">${r.allowed ? '<span class="res-dat">Được vào khu sạch</span>' : '<span class="res-khong_dat">Bị từ chối</span>' + (r.reason ? ' · ' + esc(r.reason) : '')}</div></div></div>`).join('')
+        || '<div class="empty">Chưa có lượt quẹt thẻ cửa khu sạch trong ngày này.</div>';
+    }
+  } catch (e) { $('logList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$('logSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  logView = b.dataset.v; $('logSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); loadLog(); };
+$('logDay').onchange = loadLog; $('logRes').onchange = loadLog;
+
+/* ---------- Realtime ---------- */
+let refreshT = null;
+const refreshSitesSoon = () => { clearTimeout(refreshT); refreshT = setTimeout(() => loadSites().catch(() => {}), 1500); };
+function connectWs() {
+  if (ws) return;
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/ui');
+  ws.onopen = () => { $('wsDot').classList.add('on'); $('wsTxt').textContent = 'Trực tiếp'; };
+  ws.onclose = () => { $('wsDot').classList.remove('on'); $('wsTxt').textContent = 'Mất kết nối'; ws = null; if (!$('appView').hidden) setTimeout(connectWs, 3000); };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    if (m.type === 'telemetry') {
+      for (const s of sites) for (const r of s.rooms) for (const d of r.devices) if (d.id === m.device_id) { d.last_data = m.data; d.online = true; }
+      if (page === 'home') renderHome();
+    } else if (m.type === 'device_status') {
+      for (const s of sites) for (const r of s.rooms) for (const d of r.devices) if (d.id === m.device_id) d.online = m.online;
+      if (page === 'home') renderHome();
+    } else if (m.type === 'notification') {
+      if ((!siteId() || m.site_id === siteId()) && (!notiKind || m.kind === notiKind)) { notis.unshift(m); if (page === 'noti') { renderNotis(); markRead(); } }
+      updateBadge(); toast(m);
+    } else if (m.type === 'shower_session' || m.type === 'door_event') {
+      refreshSitesSoon(); if (page === 'log') loadLog();
+    }
+  };
+}
+let toastT = null;
+function toast(n) {
+  const t = $('toast'); t.className = 'toast ' + n.kind; t.hidden = false;
+  t.innerHTML = `<b>${esc(n.title)}</b><div class="muted">${esc(n.place || '')}</div><div style="font-size:13px">${esc(n.body || '')}</div>`;
+  t.onclick = () => { t.hidden = true; go('noti'); };
+  clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 6000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && me) { loadSites().catch(() => {}); loadNotis().catch(() => {}); if (!ws) connectWs(); } });
+
+/* ---------- Thông báo đẩy (Web Push) ---------- */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let swReg = null;
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; pushStatus(); }).catch(e => console.warn('sw', e));
+
+function b64ToU8(s) { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+async function currentSub() { return swReg && swReg.pushManager ? swReg.pushManager.getSubscription() : null; }
+async function pushStatus() {
+  const st = $('pushState'), on = $('pushOn'), off = $('pushOff'), test = $('pushTest');
+  $('iosHint').hidden = !(isIOS && !standalone);
+  const show = (msg, a, b) => { st.textContent = msg; on.hidden = !a; off.hidden = test.hidden = !b; };
+  if (!window.isSecureContext) return show('Thông báo đẩy cần truy cập Hub qua HTTPS (tên miền + Caddy). Trên mạng LAN http:// app vẫn xem được nhưng không nhận thông báo khi đóng app.', false, false);
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return show(isIOS && !standalone ? 'Hãy thêm app vào màn hình chính trước (hướng dẫn bên dưới).' : 'Trình duyệt này không hỗ trợ thông báo đẩy.', false, false);
+  if (!swReg) return show('Đang chuẩn bị…', false, false);
+  if (Notification.permission === 'denied') return show('Bạn đã chặn thông báo cho app này. Mở Cài đặt của điện thoại để cho phép lại.', false, false);
+  const sub = await currentSub();
+  show(sub ? 'Đã bật: máy này sẽ nhận thông báo kể cả khi app đang đóng.' : 'Chưa bật trên máy này.', !sub, !!sub);
+}
+$('pushOn').onclick = async () => {
+  try {
+    if (await Notification.requestPermission() !== 'granted') return pushStatus();
+    const { publicKey } = await api('/api/push/key');
+    if (!publicKey) throw new Error('Máy chủ chưa cấu hình Web Push');
+    const sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+    await api('/api/push/subscribe', 'POST', { subscription: sub.toJSON() });
+  } catch (e) { alert('Không bật được thông báo: ' + e.message); }
+  pushStatus();
+};
+$('pushOff').onclick = async () => {
+  const sub = await currentSub();
+  if (sub) { await api('/api/push/unsubscribe', 'POST', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+  pushStatus();
+};
+$('pushTest').onclick = async () => { try { const r = await api('/api/push/test', 'POST'); if (!r.devices) alert('Chưa có máy nào đăng ký.'); } catch (e) { alert(e.message); } };
+document.querySelectorAll('[data-kind]').forEach(c => c.onchange = async () => {
+  const kinds = [...document.querySelectorAll('[data-kind]:checked')].map(x => x.dataset.kind);
+  try { await api('/api/me/notify', 'PUT', { kinds }); me.notify_kinds = kinds; } catch (e) { alert(e.message); c.checked = !c.checked; }
+});
+
+// Nút "Cài đặt" (Android/Chrome); iPhone dùng Chia sẻ → Thêm vào MH chính
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installCard').hidden = false; });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installCard').hidden = true; };
+
+start();
+</script>
+</body>
+</html>

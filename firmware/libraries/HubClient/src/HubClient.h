@@ -15,12 +15,18 @@ class HubClient {
   // Trả true nếu lệnh được xử lý; ghi lý do lỗi vào msg nếu trả false.
   using CmdHandler = std::function<bool(const String& cmd, JsonObject payload, String& msg)>;
   using TelemetryFn = std::function<void(JsonObject data)>;
+  // Tin nhắn khác "command" từ server (vd "event_ack")
+  using MessageFn = std::function<void(const String& type, JsonDocument& doc)>;
 
   HubConfig cfg;
   uint32_t interval = 5000;   // ms giữa 2 lần gửi telemetry
 
   void onCommand(CmdHandler h) { handler_ = h; }
   void onTelemetry(TelemetryFn f) { tele_ = f; }
+  void onMessage(MessageFn f) { msg_ = f; }
+
+  // Gửi một tin JSON tùy ý (vd {"type":"event",...}). Trả false nếu chưa kết nối.
+  bool sendJson(JsonDocument& d) { if (!ready_) return false; send(d); return true; }
   bool connected() const { return ready_; }
 
   // Trả false nếu chưa có cấu hình (chưa nạp qua trang web).
@@ -64,6 +70,7 @@ class HubClient {
   WebSocketsClient ws_;
   CmdHandler handler_;
   TelemetryFn tele_;
+  MessageFn msg_;
   String fwName_, fwVer_;
   bool ready_ = false;
   uint32_t last_ = 0;
@@ -119,8 +126,10 @@ class HubClient {
       case WStype_TEXT: {
         JsonDocument d;
         if (deserializeJson(d, payload, length)) return;
-        if (String((const char*)(d["type"] | "")) == "command")
+        String type = (const char*)(d["type"] | "");
+        if (type == "command")
           onCommand_(d["id"] | 0, String((const char*)(d["command"] | "")), d["payload"].as<JsonObject>());
+        else if (msg_) msg_(type, d);
         break;
       }
       default: break;

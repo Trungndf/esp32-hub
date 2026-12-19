@@ -1,2 +1,0 @@
-{"id":"hub-basic","name":"Hub Basic (telemetry + điều khiển)","version":"1.0.0","needsWifi":true,
- "description":"Gửi nhiệt độ chip, RSSI, heap, PSRAM, uptime lên Hub mỗi 5 giây. Nhận lệnh từ web: bật/tắt relay, đổi màu LED RGB, đổi chu kỳ gửi, khởi động lại."}

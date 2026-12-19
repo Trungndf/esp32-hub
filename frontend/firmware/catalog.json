@@ -64,109 +64,100 @@
   ],
   "firmwares": [
     {
-      "id": "blink-rgb",
-      "name": "Blink RGB (kiểm tra board)",
+      "id": "shower-control",
+      "name": "Hệ thống tắm có kiểm soát",
       "version": "1.0.0",
+      "needsWifi": true,
+      "targets": [
+        "esp32s3-n16r8",
+        "esp32s3"
+      ],
+      "description": "Cảm biến lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Nước chỉ được tính khi có người trong ô; xả nước khi không có người thì loa báo tắm không đạt. Gửi trạng thái ô tắm lên Hub, nhận lệnh đặt lượng nước (shower_target) và reset lượt (shower_reset). Vẫn chạy độc lập khi mất WiFi. Chân: radar GPIO4, lưu lượng GPIO5, I2S 40/41/42.",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "04_shower_control.esp32s3-n16r8.bin",
+          "size": 1153968,
+          "sha256": "de54d02f2955093c895fd49f942de6f0536fdd0ded6c908aa296f611d55195db"
+        },
+        "esp32s3": {
+          "file": "04_shower_control.esp32s3.bin",
+          "size": 1150736,
+          "sha256": "d39460e82b0200f542be8d4141782e4e9abe5d528b900f6d74a35a5c11e79a67"
+        }
+      },
+      "source": "firmware/demos/04_shower_control/"
+    },
+    {
+      "id": "shower-button",
+      "name": "Hệ thống tắm – demo công tắc + thẻ RFID (6 ô)",
+      "version": "3.2.0",
+      "needsWifi": true,
+      "targets": [
+        "esp32s3-n16r8"
+      ],
+      "description": "Bản mô phỏng 6 ô tắm, định danh người tắm bằng thẻ RFID. Mỗi ô: công tắc giả lập radar (nhấn giữ = có người), công tắc giả lập lưu lượng (số giây giữ = lượng nước), đầu đọc RC522. Người vào ô quẹt thẻ; chưa quẹt thì nước không được tính. Mỗi lượt tắm (thẻ, ô, đạt/không đạt, số giây) được gửi về Hub, xem ở tab Lượt tắm. Chân radar/nước: 39/40, 9/10, 11/12, 13/8, 17/18, 21/47. RC522: SCK4 MOSI5 MISO6, CS 1/2/14/3/43/0. Loa MAX98357A BCLK15/LRC16/DIN7, OLED SDA41/SCL42. Các mốc (lượng nước cần đạt, ngưỡng không có người, thời gian kết thúc lượt, nhắc lại) cài trên trang Hub. Chỉ cho ESP32-S3 N16R8.",
+      "builds": {
+        "esp32s3-n16r8": {
+          "file": "05_shower_button.esp32s3-n16r8.bin",
+          "size": 1646848,
+          "sha256": "c56899f445eb5eaa30483b5e68ee1eed9bc551a0a3ec7886f7dbf11d377405aa"
+        }
+      },
+      "source": "firmware/demos/05_shower_button/"
+    },
+    {
+      "id": "shower-node-c3",
+      "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
+      "version": "1.2.0",
       "needsWifi": false,
-      "description": "Chạy độc lập, không cần WiFi: LED RGB đổi màu cầu vồng, in thông tin chip, flash và PSRAM ra Serial. Dùng để kiểm tra board và quá trình nạp.",
+      "targets": [
+        "esp32c3"
+      ],
+      "description": "Một firmware cho cả ô tắm và trạm phun xà phòng, chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: RC522 SCK4 MOSI6 MISO5 SS7 RST10, radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RD-03 RX←GPIO21 (cài khoảng cách, độ nhạy, thời gian giữ, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET). Trạm xà phòng: RC522 như trên, cảm biến người GPIO3 (nếu dùng RD-03: TX→GPIO20, RX←GPIO2), bơm GPIO0, van GPIO1, phao mức bình GPIO21. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>. Không cần cấu hình WiFi.",
       "builds": {
-        "esp32s3-n16r8": {
-          "file": "01_blink_rgb.esp32s3-n16r8.bin",
-          "size": 727040,
-          "sha256": "daab500c4ae2a3b9b8aa45e5b97c92f4076821803759d2292bc5a2a1b7f5d43c"
-        },
-        "esp32s3": {
-          "file": "01_blink_rgb.esp32s3.bin",
-          "size": 723824,
-          "sha256": "eea22235e00deaf72ff6cd41bee34325dada17688fbef7f135b48c17856495f2"
-        },
-        "esp32": {
-          "file": "01_blink_rgb.esp32.bin",
-          "size": 791520,
-          "sha256": "d56b299085e70b2bc4b0a8898d1b12bb156a93699db58dc4943c7a90816c285d"
-        },
-        "esp32s2": {
-          "file": "01_blink_rgb.esp32s2.bin",
-          "size": 734752,
-          "sha256": "cd4bb9e5ddf97c2122e8ccaad209ea6c640d96e9ace4c4fea625274294221138"
-        },
         "esp32c3": {
-          "file": "01_blink_rgb.esp32c3.bin",
-          "size": 767728,
-          "sha256": "c645064a10ab27003264b75a436b63cde23d4e849989e23873a89d58b84afe94"
+          "file": "06_shower_node_c3.esp32c3.bin",
+          "size": 826416,
+          "sha256": "d63aed18500fc313eaba4b45da8e96a53a5c55717d77787128fd3d33df12084f"
         }
       },
-      "source": "firmware/demos/01_blink_rgb/"
+      "source": "firmware/demos/06_shower_node_c3/"
     },
     {
-      "id": "hub-basic",
-      "name": "Hub Basic (telemetry + điều khiển)",
-      "version": "1.0.0",
+      "id": "shower-gateway",
+      "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
+      "version": "1.2.0",
       "needsWifi": true,
-      "description": "Gửi nhiệt độ chip, RSSI, heap, PSRAM, uptime lên Hub mỗi 5 giây. Nhận lệnh từ web: bật/tắt relay, đổi màu LED RGB, đổi chu kỳ gửi, khởi động lại.",
+      "targets": [
+        "esp32s3-n16r8"
+      ],
+      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) qua ESP-NOW có mã xác thực. Đọc loa trung tâm cho mọi ô (MAX98357A BCLK15 LRC16 DIN7), OLED SDA41 SCL42. Kiểm tra thẻ đã phun xà phòng trước khi cho tắm. Điều khiển 1 hoặc 2 cửa khu sạch: RC522 SCK12 MOSI11 MISO13 RST9, cửa 1 SS10 relay17 reed18 nút21, cửa 2 SS14 relay1 reed2 nút4; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub, mất mạng không mất dữ liệu. Mọi mốc thời gian cài trên trang Hub. Sau khi nạp, đặt khóa phòng qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
       "builds": {
         "esp32s3-n16r8": {
-          "file": "02_hub_basic.esp32s3-n16r8.bin",
-          "size": 896416,
-          "sha256": "94978f6561788206f5f2fed0662e0b29cd66689379a4ab85df8fc956bd3f1224"
-        },
-        "esp32s3": {
-          "file": "02_hub_basic.esp32s3.bin",
-          "size": 893168,
-          "sha256": "3618e0188e1af935766e754b6d7eef8c4556cd71468aca389346462bbfa6266d"
-        },
-        "esp32": {
-          "file": "02_hub_basic.esp32.bin",
-          "size": 963376,
-          "sha256": "09beb6f7d2cc83efaeaed9d8737e3eb151464d8e3255247b4d90daa8ee5573a9"
-        },
-        "esp32s2": {
-          "file": "02_hub_basic.esp32s2.bin",
-          "size": 906256,
-          "sha256": "f10cdfd6e51fe5d71c483b7051c25bfc14cdd62aaabf082e2ba4c6fbfc2adc00"
-        },
-        "esp32c3": {
-          "file": "02_hub_basic.esp32c3.bin",
-          "size": 944512,
-          "sha256": "b22c0f5c35164a7b6c00587323ad00a61baa098cebe45c5d992d39221d2f9318"
+          "file": "07_shower_gateway_s3.esp32s3-n16r8.bin",
+          "size": 1672400,
+          "sha256": "a0ee3f04341bd661fbace6f74ad29a8594a89ecf434a2df4907b0a0d5bc96292"
         }
       },
-      "source": "firmware/demos/02_hub_basic/"
+      "source": "firmware/demos/07_shower_gateway_s3/"
     },
     {
-      "id": "hub-wifi-scan",
-      "name": "Hub WiFi Scanner",
+      "id": "office-speaker",
+      "name": "Loa thông báo văn phòng (đọc câu do Hub soạn, hẹn giờ, theo sự kiện khu tắm)",
       "version": "1.0.0",
       "needsWifi": true,
-      "description": "Quét WiFi xung quanh (tự động 30 giây một lần hoặc khi bấm lệnh scan) và gửi số mạng, mạng mạnh nhất lên Hub. Ví dụ về dữ liệu riêng và lệnh riêng.",
+      "targets": [
+        "esp32s3-n16r8"
+      ],
+      "description": "Nối WiFi thẳng lên Hub, nhận lệnh phát câu thông báo (giọng Google do Hub tạo), tải về và lưu đệm trong flash. Âm lượng, tiếng chuông, giờ im lặng, lịch phát và câu đọc theo sự kiện khu tắm cài trên trang Hub mục \"Loa văn phòng\". Đấu nối: DAC PCM5102A BCK15 LCK16 DIN7, XSMT6 (SCK, FMT, FLT, DEMP nối GND), ngõ ra vào AUX amply; chân bật amply qua relay GPIO5; nút thử loa GPIO4 xuống GND. Chỉ cho ESP32-S3 N16R8.",
       "builds": {
         "esp32s3-n16r8": {
-          "file": "03_hub_wifi_scan.esp32s3-n16r8.bin",
-          "size": 897536,
-          "sha256": "70f7290b8a025da4a67deaa5ee78d8031319ba755251885e0a9f684ed51a11c2"
-        },
-        "esp32s3": {
-          "file": "03_hub_wifi_scan.esp32s3.bin",
-          "size": 894304,
-          "sha256": "3d64dd51f5e1e0a4b061782dc9be00c66842c420cca20901371f0dfe3c73de95"
-        },
-        "esp32": {
-          "file": "03_hub_wifi_scan.esp32.bin",
-          "size": 964480,
-          "sha256": "9a352dcc3c3a5d0c4961000562a58df62643cd08d1a3c3da513b97707f75974e"
-        },
-        "esp32s2": {
-          "file": "03_hub_wifi_scan.esp32s2.bin",
-          "size": 907216,
-          "sha256": "f58e8554f9ae74efb7a9575f6aafe2d07da9d2b72f9d81b7d63b96c977ab254a"
-        },
-        "esp32c3": {
-          "file": "03_hub_wifi_scan.esp32c3.bin",
-          "size": 946128,
-          "sha256": "c9ec1ceb9b4b8ce0a74505b6a084a0c68a7396b4b6abd00d38ce9e74a20a88d2"
+          "file": "08_office_speaker.esp32s3-n16r8.bin",
+          "size": 1001696,
+          "sha256": "8b22c5d82967efa9cec943f07319338ada714c61401f981c518f0cd449fc4e61"
         }
       },
-      "source": "firmware/demos/03_hub_wifi_scan/"
+      "source": "firmware/demos/08_office_speaker/"
     }
   ]
 }

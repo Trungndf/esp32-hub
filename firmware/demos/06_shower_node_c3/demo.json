@@ -1,0 +1,10 @@
+{
+ "id": "shower-node-c3",
+ "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
+ "version": "1.2.0",
+ "needsWifi": false,
+ "targets": [
+  "esp32c3"
+ ],
+ "description": "Một firmware cho cả ô tắm và trạm phun xà phòng, chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: RC522 SCK4 MOSI6 MISO5 SS7 RST10, radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RD-03 RX←GPIO21 (cài khoảng cách, độ nhạy, thời gian giữ, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET). Trạm xà phòng: RC522 như trên, cảm biến người GPIO3 (nếu dùng RD-03: TX→GPIO20, RX←GPIO2), bơm GPIO0, van GPIO1, phao mức bình GPIO21. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>. Không cần cấu hình WiFi."
+}

@@ -25,6 +25,10 @@ services:
       ADMIN_USER: ${ADMIN_USER}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       TZ: Asia/Ho_Chi_Minh
+      # Web Push (thông báo app PWA). Bỏ trống thì server tự sinh khóa và lưu trong DB.
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +40,10 @@ services:
       - "${WEB_PORT}:80"
     volumes:
       - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+      - ./frontend/app.html:/usr/share/nginx/html/app.html:ro
+      - ./frontend/sw.js:/usr/share/nginx/html/sw.js:ro
+      - ./frontend/manifest.webmanifest:/usr/share/nginx/html/manifest.webmanifest:ro
+      - ./frontend/icons:/usr/share/nginx/html/icons:ro
       - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./frontend/vendor:/usr/share/nginx/html/vendor:ro
       - ./frontend/firmware:/usr/share/nginx/html/firmware:ro
