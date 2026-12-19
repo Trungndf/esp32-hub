@@ -18,8 +18,8 @@
 #define OLED_ADDR    0x3C
 
 // ---- Cửa qua khu sạch: không khóa, chỉ thông báo bằng loa ----
-// Cảm biến đếm người qua cửa (tùy chọn, vd Omron E3JK-DR11 tiếp điểm relay COM->GND, NO->GPIO, hoặc tia
-// hồng ngoại NPN): chạm GND = có người, dùng pull-up nội. Không lắp thì đặt grp_out_count = 0 trên Hub.
+// Cảm biến đếm người qua cửa (tùy chọn, vd Omron E3JK-DR11 qua opto PC817 như node lối vào, hoặc tia
+// hồng ngoại NPN): mức THẤP = có người, dùng pull-up nội. Không lắp thì đặt grp_out_count = 0 trên Hub.
 static const uint8_t OUT_PINS[2] = {10, 14};   // cửa 1 GPIO10, cửa 2 (nam/nữ riêng) GPIO14
 #define OUT_DEBOUNCE_MS    40
 #define OUT_MIN_GAP_MS    500       // 2 lần cắt tia cách nhau ít hơn chừng này coi là 1 người

@@ -15,9 +15,10 @@
 #define PIN_VALVE    0    // cổng MOSFET van điện từ 12V thường đóng (qua 100 ohm, kéo xuống 10k)
 
 // ---- Lối vào zíc zắc ----
-// Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY (tiếp điểm khô).
-// Nối COM -> GND của C3, NO -> GPIO (dùng pull-up nội), đặt chế độ Light-ON (có người = tiếp điểm đóng = mức THẤP).
-// KHÔNG nối dây nguồn 220 V của cảm biến gần mạch C3; dây tín hiệu dài nên thêm tụ 100 nF từ GPIO xuống GND.
+// Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY SPDT (Ta/Tb/Tc).
+// Relay cần tối thiểu 10 mA / 5 V => đấu qua opto PC817: +5V -330R- PC817(1), PC817(2) - Ta, Tc - GND;
+// PC817(4) -> GPIO (10k lên 3V3 + 100 nF xuống GND), PC817(3) -> GND. Light-ON: có người = mức THẤP.
+// KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_1.pdf
 #define PIN_C1            3   // C1 ở cửa lối vào: đếm lượt vào + bật bơm (mặc định chạm GND = có người, đổi bằng "c1muc 1")
 #define PIN_C2            4   // C2 ở cuối đường zíc zắc: người đi ngược ra => ngắt bơm (chạm GND = có người)
 #define PIN_PUMP          0   // MOSFET / relay bơm phun sát trùng 12-24V

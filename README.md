@@ -204,16 +204,18 @@ Trên trang Hub (Giám sát & điều khiển, chọn bộ trung tâm S3), khung
 
 | Thiết bị | Ô tắm | Lối vào zíc zắc |
 |---|---|---|
-| Radar RD-03 OT1 (ô tắm) / **C1 Omron E3JK-DR11** tiếp điểm relay: COM → GND, NO → GPIO | GPIO3 | GPIO3 |
-| **C2** cuối zíc zắc (E3JK hoặc tia hồng ngoại NPN, chạm GND = có người) | – | GPIO4 |
+| Radar RD-03 OT1 (ô tắm) / **C1 Omron E3JK-DR11** qua opto PC817 | GPIO3 | GPIO3 |
+| **C2** cuối zíc zắc (E3JK qua PC817, hoặc tia hồng ngoại NPN; chạm GND = có người) | – | GPIO4 |
 | RD-03 TX → C3 / C3 → RD-03 RX (UART cài radar) | GPIO20 / GPIO5 | – |
 | YF-S201 dây vàng qua chia áp 10k/20k | GPIO1 | – |
 | MOSFET van nước 12 V thường đóng (luôn mở khi node chạy) / MOSFET hoặc relay **bơm phun** | GPIO0 | GPIO0 |
 | Phao báo mức bình dung dịch (tùy chọn, nối GND, pull-up nội) | – | GPIO21 |
 
-**Đấu Omron E3JK-DR11** (phản xạ khuếch tán, tầm 2,5 m, nguồn 24–240 V AC/DC, ngõ ra relay): cấp nguồn riêng cho cảm biến (24 V DC hoặc 220 V AC), **không nối dây nguồn của cảm biến vào mạch C3**. Chỉ lấy 2 chân tiếp điểm relay: COM → GND của C3, NO → GPIO3 (C1) hoặc GPIO4 (C2), C3 dùng điện trở kéo lên nội. Đặt công tắc chế độ **Light-ON** (có người = tiếp điểm đóng = mức THẤP, mặc định của firmware lối vào; nếu đặt Dark-ON thì gõ `c1muc 1` hoặc chọn "mức CAO" trên Hub). Dây tín hiệu dài nên thêm tụ 100 nF từ GPIO xuống GND. Lắp C1 ngang hông người (~1 m), chiếu ngang lối đi, chỉnh núm độ nhạy để không bắt tường đối diện. C2 cùng loại đặt ở cuối đường zíc zắc.
+**Đấu Omron E3JK-DR11** (phản xạ khuếch tán, tầm 2,5 m, nguồn 24–240 V AC/DC, ngõ ra relay SPDT 3 tiếp điểm Ta/Tb/Tc): cấp nguồn riêng cho cảm biến (dây nâu/xanh, 24 V DC hoặc 220 V AC), **không nối dây nguồn của cảm biến vào mạch C3**. Relay của E3JK cần dòng tối thiểu **10 mA ở 5 V**, nên **không nối tiếp điểm thẳng vào GPIO**: đấu qua opto **PC817** như sơ đồ: +5V → 330 Ω → PC817 chân 1, chân 2 → Ta; Tc (chân chung) → GND; PC817 chân 4 → GPIO (kéo lên 3V3 qua 10 k, tụ 100 nF xuống GND), chân 3 → GND. Tb để trống. Đặt công tắc **Light-ON**, dùng đồng hồ xác định Ta là chân đóng với Tc khi có người (có người = GPIO mức THẤP, mặc định của firmware lối vào; ngược lại gõ `c1muc 1` hoặc chọn "mức CAO" trên Hub). Lắp C1 ngang hông người (~1 m), chiếu ngang lối đi, chỉnh núm độ nhạy để không bắt tường đối diện. C2 cùng loại đặt ở cuối đường zíc zắc. Cảm biến đếm người qua cửa khu sạch trên S3 đấu giống hệt.
 
-**Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42; **cảm biến đếm người qua cửa khu sạch** cửa 1 GPIO10, cửa 2 GPIO14 (E3JK tiếp điểm relay hoặc tia hồng ngoại NPN, chạm GND = có người; 2 lần cắt tia cách nhau dưới 0,5 s tính là 1 người; không lắp thì đặt "Có cảm biến đếm người qua cửa khu sạch" = 0); đèn xanh GPIO39, đỏ GPIO40 (tùy chọn). Bản 2.1 không còn relay khóa, công tắc cửa, nút mở và còi.
+**Sơ đồ nguyên lý đấu nối từng mạch (bản 2.1):** [docs/so_do_dau_noi/so_do_dau_noi_2_1.pdf](docs/so_do_dau_noi/so_do_dau_noi_2_1.pdf) (3 trang A3: C3 ô tắm, C3 lối vào zíc zắc, S3 trung tâm + cửa qua khu sạch).
+
+**Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42; **cảm biến đếm người qua cửa khu sạch** cửa 1 GPIO10, cửa 2 GPIO14 (E3JK qua opto PC817 như trên, hoặc tia hồng ngoại NPN; chạm GND = có người; 2 lần cắt tia cách nhau dưới 0,5 s tính là 1 người; không lắp thì đặt "Có cảm biến đếm người qua cửa khu sạch" = 0); đèn xanh GPIO39, đỏ GPIO40 (tùy chọn). Bản 2.1 không còn relay khóa, công tắc cửa, nút mở và còi.
 
 **Cài đặt lần đầu** (Serial Monitor 115200, mỗi lệnh lưu flash rồi tự khởi động lại):
 1. Nạp `07_shower_gateway_s3` cho S3 trên trang "Nạp firmware" (nhập WiFi + server như thường). Gõ `khoa <khóa phòng 8-63 ký tự>`, `phong <số phòng>`, nếu có 2 cửa (Nam/Nữ) thì `socua 2`.
