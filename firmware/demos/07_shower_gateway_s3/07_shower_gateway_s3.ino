@@ -32,7 +32,7 @@
 #include "oled.h"
 
 #define FW_NAME "shower-gateway"
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 using namespace sl;
 
 HubClient hub;
@@ -464,6 +464,21 @@ static void sendCmd(uint8_t role, uint8_t id, uint8_t cmd, uint16_t arg) {
       for (int k = 0; k < 2; k++) sendTo(n, M_CMD, &c, sizeof(c));
 }
 
+// Radar RD-03 của node (chỉ khi node nối được UART radar)
+static void addRadarTele(JsonObject t, const String &px, const Status &st) {
+  bool uart = st.rdFlags & RDF_UART;
+  t[px + "rd_uart"] = uart;
+  if (!uart) return;
+  t[px + "rd_min"] = st.rdMin;
+  t[px + "rd_max"] = st.rdMax;
+  t[px + "rd_sens"] = st.rdSens;
+  t[px + "rd_delay"] = st.rdDelay;
+  t[px + "rd_dist_cm"] = st.rdDist_cm;
+  t[px + "rd_cal"] = (st.rdFlags & RDF_CALIBRATING) ? (int)st.rdCal : -1;
+  t[px + "rd_cal_err"] = (st.rdFlags & RDF_CAL_ERR) != 0;
+  t[px + "rd_calibrated"] = (st.rdFlags & RDF_CALIBRATED) != 0;
+}
+
 // Cài đặt phần cứng của một node từ Hub: lệnh node_setup {node, new_node, group, radar_high, level_gnd_low, pulses_per_l}
 static bool nodeSetup(JsonObject p, String &msg) {
   uint32_t now = millis();
@@ -471,7 +486,7 @@ static bool nodeSetup(JsonObject p, String &msg) {
   if (id < 1 || id > MAX_NODES || !nodes[id].online(now)) { msg = "node " + String(id) + " khong ket noi"; return false; }
   Node &n = nodes[id];
   if (!++setupId) ++setupId;
-  SetupMsg m = {setupId, 0xFF, 0xFF, 0xFF, 0xFF, 0};
+  SetupMsg m = {setupId, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0xFF, 0xFF, 0xFF, 0xFF, RDA_NONE};
   int nn = p["new_node"] | 0;
   if (nn && nn != id) {
     if (nn < 1 || nn > MAX_NODES) { msg = "so moi 1-30"; return false; }
@@ -486,6 +501,14 @@ static bool nodeSetup(JsonObject p, String &msg) {
     if (v < 50 || v > 5000) { msg = "xung/lit 50-5000"; return false; }
     m.ppl_x10 = (uint16_t)(v * 10 + 0.5f);
   }
+  // Radar RD-03 (node nối UART): cổng gần/xa 0-15, độ nhạy 1-10, giữ 0-254 s, hiệu chỉnh / trả ngưỡng gốc
+  if (!p["radar_min_gate"].isNull()) { int v = p["radar_min_gate"]; if (v < 0 || v > 15) { msg = "cong gan 0-15"; return false; } m.rdMin = v; }
+  if (!p["radar_max_gate"].isNull()) { int v = p["radar_max_gate"]; if (v < 0 || v > 15) { msg = "cong xa 0-15"; return false; } m.rdMax = v; }
+  if (!p["radar_sens"].isNull()) { int v = p["radar_sens"]; if (v < 1 || v > 10) { msg = "do nhay 1-10"; return false; } m.rdSens = v; }
+  if (!p["radar_delay_s"].isNull()) { int v = p["radar_delay_s"]; if (v < 0 || v > 254) { msg = "giu 0-254 s"; return false; } m.rdDelay = v; }
+  String act = p["radar_action"] | "";
+  if (act == "calib") m.rdAction = RDA_CALIBRATE; else if (act == "factory") m.rdAction = RDA_FACTORY;
+  else if (act.length()) { msg = "radar_action calib|factory"; return false; }
   for (int k = 0; k < 3; k++) sendTo(n, M_SETUP, &m, sizeof(m));
   if (m.newNode != 0xFF || (m.group != 0xFF && m.group != n.group)) {   // node sẽ khởi động lại và chào bằng số mới
     Serial.printf("[node] so %u -> so %u, nhom %u (khoi dong lai)\n", id, m.newNode != 0xFF ? m.newNode : id, m.group != 0xFF ? m.group : n.group);
@@ -725,6 +748,7 @@ static void addTelemetry(JsonObject t) {
       t[px + "group"] = n.group;
       t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
       t[px + "ppl"] = n.st.ppl_x10 / 10.0f;
+      addRadarTele(t, px, n.st);
     } else {
       String px = "xp" + String(n.id) + "_";
       t[px + "online"] = on;
@@ -733,6 +757,7 @@ static void addTelemetry(JsonObject t) {
       t[px + "sprays"] = n.st.count;
       t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
       t[px + "level_gnd_low"] = (n.st.setupFlags & SF_LEVEL_GND_LOW) != 0;
+      addRadarTele(t, px, n.st);
     }
   }
   for (uint8_t i = 0; i < su.doors; i++) {

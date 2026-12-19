@@ -24,7 +24,7 @@
 
 namespace sl {
 
-constexpr uint8_t MAGIC = 0xB7, VER = 2;
+constexpr uint8_t MAGIC = 0xB7, VER = 3;
 constexpr size_t TAG_LEN = 12;
 constexpr size_t MAX_PKT = 250;          // giới hạn của ESP-NOW
 constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + trạm xà phòng)
@@ -72,7 +72,15 @@ struct __attribute__((packed)) Status {
   char uid[21];                     // thẻ đang gắn với ô / thẻ vừa quẹt ở trạm
   uint8_t setupFlags, group;        // cài đặt phần cứng của node (SF_*), nhóm cửa 1/2
   uint16_t ppl_x10;                 // số xung/lít x10 của cảm biến lưu lượng
+  // Radar RD-03 cấu hình qua UART (VER 3)
+  uint8_t rdFlags;                  // RDF_*
+  uint8_t rdMin, rdMax;             // cổng gần nhất / xa nhất đang dùng (mỗi cổng 0,7 m)
+  uint8_t rdSens;                   // độ nhạy 1-10 (5 = ngưỡng gốc / ngưỡng vừa hiệu chỉnh)
+  uint8_t rdDelay;                  // giây giữ "có người" sau khi mất mục tiêu (255 = từ 255 trở lên)
+  uint8_t rdCal;                    // tiến độ hiệu chỉnh tự động 0-100
+  uint16_t rdDist_cm;               // khoảng cách mục tiêu (0 = không có / không đọc được)
 };
+enum : uint8_t { RDF_UART = 1, RDF_CALIBRATING = 2, RDF_CAL_ERR = 4, RDF_CALIBRATED = 8 };
 enum : uint8_t { SF_RADAR_HIGH = 1, SF_LEVEL_GND_LOW = 2 };
 struct __attribute__((packed)) Evt {
   uint16_t eid;
@@ -89,7 +97,11 @@ struct __attribute__((packed)) Cfg {
 };
 struct __attribute__((packed)) CmdMsg { uint8_t id, cmd; uint16_t arg; };
 // Cài đặt phần cứng từng node từ Hub (qua S3). 0xFF / 0 = giữ nguyên.
-struct __attribute__((packed)) SetupMsg { uint8_t id, newNode, group, radarHigh, levelGndLow; uint16_t ppl_x10; };
+struct __attribute__((packed)) SetupMsg {
+  uint8_t id, newNode, group, radarHigh, levelGndLow; uint16_t ppl_x10;
+  uint8_t rdMin, rdMax, rdSens, rdDelay, rdAction;   // radar RD-03 (0xFF = giữ nguyên); rdAction RDA_*
+};
+enum : uint8_t { RDA_NONE = 0, RDA_CALIBRATE = 1, RDA_FACTORY = 2 };
 // S3 không nhận ra phiên của node (vd S3 vừa khởi động lại): nhắc lại nonce + seq của gói node vừa gửi để node tin
 struct __attribute__((packed)) Nack { uint32_t nonce, echoSeq; };
 

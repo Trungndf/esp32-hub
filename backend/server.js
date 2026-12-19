@@ -161,6 +161,14 @@ const COMMANDS = {
       if (typeof p.pulses_per_l !== 'number' || !(p.pulses_per_l >= 50 && p.pulses_per_l <= 5000)) return null;
       out.pulses_per_l = Math.round(p.pulses_per_l * 10) / 10;
     }
+    // radar RD-03 nối UART: cổng gần/xa (0-15, mỗi cổng 0,7 m), độ nhạy 1-10, thời gian giữ (s), hiệu chỉnh nền
+    for (const [k, lo, hi] of [['radar_min_gate', 0, 15], ['radar_max_gate', 0, 15], ['radar_sens', 1, 10], ['radar_delay_s', 0, 254]]) {
+      if (p[k] === undefined) continue;
+      if (!int(p[k], lo, hi)) return null;
+      out[k] = p[k];
+    }
+    if (out.radar_min_gate !== undefined && out.radar_max_gate !== undefined && out.radar_min_gate > out.radar_max_gate) return null;
+    if (p.radar_action !== undefined) { if (!['calib', 'factory'].includes(p.radar_action)) return null; out.radar_action = p.radar_action; }
     return Object.keys(out).length > 1 ? out : null;
   },
   // loa thông báo văn phòng (demo 08); phát câu thông báo qua /api/speaker/play

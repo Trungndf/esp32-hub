@@ -24,6 +24,14 @@
 #define PIN_SOAP_VALVE    1   // MOSFET van điện từ đường xà phòng (mở cùng lúc với bơm)
 #define PIN_SOAP_LEVEL    21  // phao báo mức bình (nối GND, dùng pull-up nội). Mặc định chạm GND = sắp hết.
 
+// ---- UART cấu hình radar RD-03 (cả 2 vai trò). OT1 vẫn nối như trên để báo có người. ----
+#define PIN_RD_RX     20  // C3 nhận  <- chân TX của RD-03
+#define PIN_RD_TX_O   21  // ô tắm: C3 gửi -> chân RX của RD-03
+#define PIN_RD_TX_XP  2   // trạm xà phòng: C3 gửi -> RX của RD-03 (GPIO21 đã dùng cho phao)
+#define RD_CAL_TRIG_X10  40   // hiệu chỉnh tự động: ngưỡng kích hoạt = nhiễu x 4,0
+#define RD_CAL_HOLD_X10  15   //                     ngưỡng duy trì  = nhiễu x 1,5
+#define RD_CAL_TIMEOUT_MS 90000
+
 #define PIN_LED      8        // LED xanh onboard của C3 SuperMini (sáng khi mức THẤP)
 #define LED_ACTIVE_LOW true
 

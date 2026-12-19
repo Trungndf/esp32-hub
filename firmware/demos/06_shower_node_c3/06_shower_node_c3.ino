@@ -20,6 +20,10 @@
  *
  * Cài đặt qua Serial 115200 (gõ "help"): vaitro o|xaphong, so <1-30>, phong <1-255>, nhom <1|2>,
  * khoa <chuỗi 8-63 ký tự>, radar 1|0, xung <xung/lít>, muc 1|0, khoidong.
+ * Radar RD-03 nối đủ chân (OT1 + TX/RX): rd (xem), rdxa <0-15>, rdgan <0-15>, rdnhay <1-10>, rdgiu <giây>,
+ * rdhieuchinh (tự tính ngưỡng khi ô trống, nên xả nước để radar học cả nhiễu tia nước), rdgoc (ngưỡng gốc).
+ * Mọi mục radar cũng cài được trên Hub (khung "Cài node C3").
+ *
  * Giả lập khi chưa có cảm biến: the <uid>, gia nguoi 1|0, gia nuoc <L/phút>, gia muc 1|0, gia tat.
  */
 #include <Preferences.h>
@@ -27,8 +31,9 @@
 #include <MFRC522.h>
 #include <ShowerLink.h>
 #include "node_config.h"
+#include "rd03.h"
 
-#define FW_VERSION "1.1.0"
+#define FW_VERSION "1.2.0"
 using namespace sl;
 
 // ------------------------------------------------------------------ cấu hình ----
@@ -47,6 +52,127 @@ uint8_t key[32];
 bool defaultKey = false;
 
 static bool isStall() { return su.role == ROLE_STALL; }
+extern bool statusDirty;   // khai báo trước (định nghĩa ở dưới)
+
+// ------------------------------------------------------------------ radar RD-03 qua UART ----
+Rd03 rd;
+struct RadarState {
+  bool ok = false, calibrated = false, calErr = false, haveTh = false, haveFac = false;   // haveTh: đã đọc được ngưỡng gốc
+  uint8_t wantMin = 0xFF, wantMax = 0xFF, wantDelay = 0xFF, sens = 5;   // 0xFF = giữ cài đặt của radar
+  uint8_t curMin = 0, curMax = 0; uint16_t curDelay = 0;
+  int8_t cal = -1;                       // -1: không hiệu chỉnh; 0-100: đang hiệu chỉnh
+  uint32_t calT0 = 0, calPoll = 0;
+  uint32_t base[32], fac[32];            // ngưỡng đang làm gốc (sau hiệu chỉnh) và ngưỡng xuất xưởng
+} rds;
+
+// Độ nhạy 1-10: mỗi nấc đổi ngưỡng 1,5 dB (5 = ngưỡng gốc, 10 = nhạy nhất, 1 = kém nhạy nhất)
+static uint32_t rdScale(uint32_t v, uint8_t sens) {
+  double f = pow(10.0, (5 - (int)sens) * 0.15);
+  double x = v * f;
+  return x > 4294967295.0 ? 0xFFFFFFFFu : x < 1 ? 1 : (uint32_t)x;
+}
+
+static bool rdReadBack() {
+  uint32_t v;
+  bool ok = rd.readParam(0x0000, v); if (ok) rds.curMin = v;
+  ok = rd.readParam(0x0001, v) && ok; if (ok) rds.curMax = v;
+  if (rd.readParam(0x0004, v)) rds.curDelay = v;
+  return ok;
+}
+
+static bool rdReadThresholds(uint32_t *out) {
+  for (uint8_t i = 0; i < 32; i++) if (!rd.readParam((i < 16 ? 0x0010 : 0x0020) + (i % 16), out[i])) return false;
+  return true;
+}
+
+// Ghi tham số xuống radar (đang ở chế độ cấu hình). force: luôn ghi ngưỡng (vd vừa trả về ngưỡng gốc)
+static bool rdApplyLocked(bool force) {
+  bool ok = true;
+  if (rds.wantMin != 0xFF) ok &= rd.writeParam(0x0000, rds.wantMin);
+  if (rds.wantMax != 0xFF) ok &= rd.writeParam(0x0001, rds.wantMax);
+  if (rds.wantDelay != 0xFF) ok &= rd.writeParam(0x0004, rds.wantDelay);
+  if (rds.haveTh && (force || rds.sens != 5 || rds.calibrated))
+    for (uint8_t i = 0; i < 32 && ok; i++) ok &= rd.writeParam((i < 16 ? 0x0010 : 0x0020) + (i % 16), rdScale(rds.base[i], rds.sens));
+  rdReadBack();
+  return ok;
+}
+
+static void rdSavePrefs() {
+  prefs.putUChar("rdmin", rds.wantMin); prefs.putUChar("rdmax", rds.wantMax);
+  prefs.putUChar("rddelay", rds.wantDelay); prefs.putUChar("rdsens", rds.sens);
+  prefs.putBool("rdcal", rds.calibrated);
+  prefs.putBytes("rdbase", rds.base, sizeof(rds.base));
+}
+
+static bool rdApply(bool force = false) {
+  if (!rds.ok || rds.cal >= 0) return false;
+  bool ok = rd.enterCfg() && rdApplyLocked(force);
+  rd.exitCfg();
+  Serial.printf("[radar] cai dat %s: cong %u-%u (%.1f-%.1f m), do nhay %u, giu %u s\n", ok ? "OK" : "LOI", rds.curMin, rds.curMax,
+                rds.curMin * Rd03::GATE_M, (rds.curMax + 1) * Rd03::GATE_M, rds.sens, rds.curDelay);
+  statusDirty = true;
+  return ok;
+}
+
+static void rdBegin() {
+  rds.wantMin = prefs.getUChar("rdmin", 0xFF); rds.wantMax = prefs.getUChar("rdmax", 0xFF);
+  rds.wantDelay = prefs.getUChar("rddelay", 0xFF); rds.sens = prefs.getUChar("rdsens", 5);
+  rds.calibrated = prefs.getBool("rdcal", false);
+  rd.begin(Serial1, PIN_RD_RX, isStall() ? PIN_RD_TX_O : PIN_RD_TX_XP);
+  delay(200);
+  rds.ok = rd.enterCfg() || rd.enterCfg();
+  if (!rds.ok) { Serial.println("[radar] RD-03 khong tra loi qua UART (chi dung chan OT1). Kiem tra TX/RX."); return; }
+  bool haveFac = prefs.getBytesLength("rdfac") == sizeof(rds.fac);
+  if (haveFac) prefs.getBytes("rdfac", rds.fac, sizeof(rds.fac));
+  else if (rdReadThresholds(rds.fac)) { prefs.putBytes("rdfac", rds.fac, sizeof(rds.fac)); haveFac = true; }
+  if (prefs.getBytesLength("rdbase") == sizeof(rds.base)) prefs.getBytes("rdbase", rds.base, sizeof(rds.base));
+  else memcpy(rds.base, rds.fac, sizeof(rds.base));
+  rds.haveTh = rds.haveFac = haveFac;
+  if (!haveFac) { rds.calibrated = false; rds.sens = 5; Serial.println("[radar] khong doc duoc nguong, bo qua do nhay"); }
+  bool ok = rdApplyLocked(false);
+  rd.exitCfg();
+  Serial.printf("[radar] RD-03 UART OK%s: cong %u-%u (%.1f-%.1f m), do nhay %u%s, giu %u s\n", ok ? "" : " (ghi loi)", rds.curMin, rds.curMax,
+                rds.curMin * Rd03::GATE_M, (rds.curMax + 1) * Rd03::GATE_M, rds.sens, rds.calibrated ? " (da hieu chinh)" : "", rds.curDelay);
+}
+
+static void rdStartCalib() {
+  if (!rds.ok || rds.cal >= 0) return;
+  rds.calErr = false;
+  if (rd.enterCfg() && rd.autoThreshold(RD_CAL_TRIG_X10, RD_CAL_HOLD_X10)) {
+    rds.cal = 0; rds.calT0 = rds.calPoll = millis();
+    Serial.println("[radar] bat dau hieu chinh: de o TRONG, nen xa nuoc nhu khi tam de radar hoc nhieu tia nuoc");
+  } else { rd.exitCfg(); rds.calErr = true; Serial.println("[radar] khong bat dau duoc hieu chinh"); }
+  statusDirty = true;
+}
+
+static void rdLoop(uint32_t now) {
+  if (!rds.ok) return;
+  if (rds.cal < 0) { rd.poll(now); return; }
+  if (now - rds.calPoll < 1000) return;
+  rds.calPoll = now;
+  int p = rd.autoProgress();
+  if (p >= 0) rds.cal = min(p, 100);
+  if (p >= 100) {
+    uint32_t t[32];
+    if (rdReadThresholds(t)) {
+      memcpy(rds.base, t, sizeof(t)); rds.calibrated = true; rds.sens = 5; rds.haveTh = true;
+      rdReadBack(); rdSavePrefs();
+      Serial.println("[radar] hieu chinh xong, nguong moi lam goc (do nhay 5)");
+    } else { rds.calErr = true; Serial.println("[radar] hieu chinh xong nhung doc nguong loi"); }
+    rd.exitCfg(); rds.cal = -1;
+  } else if ((p < 0 && now - rds.calT0 > 5000) || now - rds.calT0 > RD_CAL_TIMEOUT_MS) {
+    rd.exitCfg(); rds.cal = -1; rds.calErr = true;
+    Serial.println("[radar] hieu chinh LOI / qua thoi gian");
+  }
+  statusDirty = true;
+}
+
+static void rdFactory() {
+  if (!rds.haveFac) { Serial.println("[radar] chua co nguong xuat xuong da luu, khong tra ve duoc"); return; }
+  memcpy(rds.base, rds.fac, sizeof(rds.base)); rds.haveTh = true;
+  rds.calibrated = false; rds.sens = 5;
+  rdApply(true); rdSavePrefs();
+}
 
 // ------------------------------------------------------------------ liên kết ----
 struct Link {
@@ -461,6 +587,10 @@ static void sendStatus() {
   s.setupFlags = (su.radarHigh ? SF_RADAR_HIGH : 0) | (su.levelLowWhenLow ? SF_LEVEL_GND_LOW : 0);
   s.group = su.group;
   s.ppl_x10 = (uint16_t)(su.pulsesPerL * 10 + 0.5f);
+  s.rdFlags = (rds.ok ? RDF_UART : 0) | (rds.cal >= 0 ? RDF_CALIBRATING : 0) | (rds.calErr ? RDF_CAL_ERR : 0) | (rds.calibrated ? RDF_CALIBRATED : 0);
+  s.rdMin = rds.curMin; s.rdMax = rds.curMax; s.rdSens = rds.sens;
+  s.rdDelay = min<uint16_t>(rds.curDelay, 255); s.rdCal = rds.cal < 0 ? 0 : rds.cal;
+  s.rdDist_cm = rd.distCm;
   sendToGw(M_STATUS, &s, sizeof(s));
 }
 
@@ -533,6 +663,16 @@ static void handleRx(const Rx &r, uint32_t now) {
     if (m->radarHigh <= 1) { su.radarHigh = m->radarHigh; prefs.putBool("radarHigh", su.radarHigh); }
     if (m->levelGndLow <= 1) { su.levelLowWhenLow = m->levelGndLow; prefs.putBool("lvlLow", su.levelLowWhenLow); }
     if (m->ppl_x10 >= 500 && m->ppl_x10 <= 50000) { su.pulsesPerL = m->ppl_x10 / 10.0f; prefs.putFloat("ppl", su.pulsesPerL); }
+    bool rdChange = false;
+    if (m->rdMin <= 15) { rds.wantMin = m->rdMin; rdChange = true; }
+    if (m->rdMax <= 15) { rds.wantMax = m->rdMax; rdChange = true; }
+    bool sensChg = false;
+    if (m->rdSens >= 1 && m->rdSens <= 10) { sensChg = m->rdSens != rds.sens; rds.sens = m->rdSens; rdChange = true; }
+    if (m->rdDelay != 0xFF) { rds.wantDelay = m->rdDelay; rdChange = true; }
+    if (rds.wantMin != 0xFF && rds.wantMax != 0xFF && rds.wantMin > rds.wantMax) rds.wantMin = rds.wantMax;
+    if (rdChange) { rdSavePrefs(); rdApply(sensChg); }
+    if (m->rdAction == RDA_CALIBRATE) rdStartCalib();
+    else if (m->rdAction == RDA_FACTORY) rdFactory();
     if ((m->group == 1 || m->group == 2) && m->group != su.group) { prefs.putUChar("group", m->group); restart = true; }
     if (m->newNode >= 1 && m->newNode <= MAX_NODES && m->newNode != su.id) { prefs.putUChar("id", m->newNode); restart = true; }
     Serial.printf("[setup] tu Hub: radar %s, phao %s, %.1f xung/L%s\n", su.radarHigh ? "cao" : "thap",
@@ -591,6 +731,11 @@ static void printStatus() {
                   sp.present, sp.pumping, sp.levelLow ? "SAP HET" : "ok", sp.uid.length() ? sp.uid.c_str() : "-",
                   sp.sprayedS, cfg.spray_ds / 10.0f, sp.sprays);
   Serial.printf("  hang doi gui S3: %d, dau doc the: %s\n", qn, hasReader ? "OK" : "khong co");
+  if (rds.ok)
+    Serial.printf("  radar UART: cong %u-%u (%.1f-%.1f m), do nhay %u%s, giu %u s, khoang cach %u cm%s\n", rds.curMin, rds.curMax,
+                  rds.curMin * Rd03::GATE_M, (rds.curMax + 1) * Rd03::GATE_M, rds.sens, rds.calibrated ? " (da hieu chinh)" : "",
+                  rds.curDelay, rd.distCm, rds.cal >= 0 ? (" | dang hieu chinh " + String((int)rds.cal) + "%").c_str() : "");
+  else Serial.println("  radar UART: khong ket noi (chi dung OT1)");
 }
 
 static void handleSerial() {
@@ -619,6 +764,13 @@ static void handleSerial() {
     else if (cmd == "muc" && (arg == "1" || arg == "0")) { su.levelLowWhenLow = arg == "1"; prefs.putBool("lvlLow", su.levelLowWhenLow); }
     else if (cmd == "xung" && arg.toFloat() >= 50 && arg.toFloat() <= 5000) { su.pulsesPerL = arg.toFloat(); prefs.putFloat("ppl", su.pulsesPerL); }
     else if (cmd == "khoidong") restart = true;
+    else if (cmd == "rd") {}
+    else if (cmd == "rdxa" && arg.length() && arg.toInt() >= 0 && arg.toInt() <= 15) { rds.wantMax = arg.toInt(); if (rds.wantMin != 0xFF && rds.wantMin > rds.wantMax) rds.wantMin = rds.wantMax; rdSavePrefs(); rdApply(); }
+    else if (cmd == "rdgan" && arg.length() && arg.toInt() >= 0 && arg.toInt() <= 15) { rds.wantMin = arg.toInt(); if (rds.wantMax != 0xFF && rds.wantMin > rds.wantMax) rds.wantMax = rds.wantMin; rdSavePrefs(); rdApply(); }
+    else if (cmd == "rdnhay" && arg.toInt() >= 1 && arg.toInt() <= 10) { rds.sens = arg.toInt(); rdSavePrefs(); rdApply(true); }
+    else if (cmd == "rdgiu" && arg.length() && arg.toInt() >= 0 && arg.toInt() <= 254) { rds.wantDelay = arg.toInt(); rdSavePrefs(); rdApply(); }
+    else if (cmd == "rdhieuchinh") rdStartCalib();
+    else if (cmd == "rdgoc") rdFactory();
     else if (cmd == "the") {
       arg.toUpperCase();
       if (arg.length() >= 4 && arg.length() <= 20) { if (isStall()) stallCard(arg, millis()); else soapCard(arg, millis()); }
@@ -631,7 +783,8 @@ static void handleSerial() {
       else if (what == "tat") { simPresent = simLevel = -1; simLpm = -1; }
     } else if (cmd != "status") {
       Serial.println("Lenh: status | vaitro o|xaphong | so <1-30> | phong <1-255> | nhom 1|2 | khoa <chuoi> | radar 1|0 | muc 1|0"
-                     " | xung <xung/lit> | khoidong | the <uid> | gia nguoi 1|0 | gia nuoc <L/phut> | gia muc 1|0 | gia tat");
+                     " | xung <xung/lit> | khoidong | the <uid> | gia nguoi 1|0 | gia nuoc <L/phut> | gia muc 1|0 | gia tat"
+                     " | rd | rdxa <0-15> | rdgan <0-15> | rdnhay <1-10> | rdgiu <giay> | rdhieuchinh | rdgoc");
     }
     if (restart) { Serial.println("Da luu, khoi dong lai..."); delay(300); ESP.restart(); }
     printStatus();
@@ -675,6 +828,7 @@ void setup() {
     pinMode(PIN_SOAP_VALVE, OUTPUT);
     setPump(false);
   }
+  rdBegin();
   SPI.begin(PIN_RC_SCK, PIN_RC_MISO, PIN_RC_MOSI, PIN_RC_SS);
   rfid.PCD_Init();
   byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
@@ -697,6 +851,7 @@ void loop() {
   handleSerial();
   linkLoop(now);
   rfidPoll(now);
+  rdLoop(now);
   if (now - lastTick >= TICK_MS) {
     float dt = (now - lastTick) / 1000.0f;
     lastTick = now;

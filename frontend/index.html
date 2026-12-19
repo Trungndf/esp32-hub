@@ -285,7 +285,18 @@
             <label data-ns="xp">Phao hết dung dịch khi <select id="nsLevel" style="width:auto"><option value="1">nối GND (mức thấp)</option><option value="0">hở mạch (mức cao)</option></select></label>
             <button class="sec" id="btnNodeSetup">Gửi xuống node</button>
           </div>
-          <small class="muted">Node đang online mới nhận được. Đổi số hoặc nhóm thì node tự khởi động lại. Khóa phòng và số phòng chỉ cài qua Serial.</small>
+          <div class="row" id="nsRdBox" style="flex-wrap:wrap;margin-top:6px" hidden>
+            <label>Radar RD-03:</label>
+            <label>Bắt từ <select id="nsRdMin" style="width:auto"></select></label>
+            <label>đến <select id="nsRdMax" style="width:auto"></select></label>
+            <label>Độ nhạy <input type="range" id="nsRdSens" min="1" max="10" step="1" style="width:110px;vertical-align:middle"> <b id="nsRdSensV"></b></label>
+            <label>Giữ "có người" <input type="number" id="nsRdDelay" min="0" max="254" step="1" style="width:70px"> giây</label>
+            <button class="sec" id="btnRdSet">Gửi cài radar</button>
+            <button class="sec" id="btnRdCal" title="Để ô trống, nên mở nước như khi tắm để radar học nhiễu tia nước">Hiệu chỉnh nền</button>
+            <button class="sec" id="btnRdFac">Về ngưỡng xuất xưởng</button>
+            <small id="nsRdStat" class="muted" style="flex-basis:100%"></small>
+          </div>
+          <small class="muted">Node đang online mới nhận được. Đổi số hoặc nhóm thì node tự khởi động lại. Khóa phòng và số phòng chỉ cài qua Serial. Mục radar chỉ hiện khi RD-03 nối cả TX/RX (UART).</small>
         </div>
       </div>
       <div class="row">
@@ -697,9 +708,11 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   room:['Phòng',''], queued_events:['Sự kiện chờ gửi Hub',''], soap_waived:['Đang miễn kiểm tra xà phòng',''], water_l:['Nước đã tính','L'],
   online:['Kết nối',''], soap:['Đã phun xà phòng',''], group:['Nhóm (cửa)',''], level_low:['Bình xà phòng sắp hết',''], sprays:['Số lượt phun',''],
   mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''],
-  radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''] };
+  radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''],
+  rd_uart:['Radar nối UART',''], rd_dist_cm:['Radar: mục tiêu cách','cm'], rd_min:['Radar cổng gần (×0,7 m)',''], rd_max:['Radar cổng xa (×0,7 m)',''],
+  rd_sens:['Radar độ nhạy (1-10)',''], rd_delay:['Radar giữ có người','s'], rd_cal:['Radar đang hiệu chỉnh','%'], rd_cal_err:['Radar hiệu chỉnh lỗi',''], rd_calibrated:['Radar đã hiệu chỉnh nền',''] };
 const PREFIX_VI = { o: 'Ô', xp: 'Trạm XP', d: 'Cửa' };
-const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low'];
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated'];
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối', cho_nguoi:'Chờ người đứng vào', dang_phun:'Đang phun' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
@@ -707,7 +720,7 @@ function renderStats(d) {
     return m && LABELS[m[3]] ? [m[3], PREFIX_VI[m[1]] + ' ' + m[2] + ' · ' + LABELS[m[3]][0], LABELS[m[3]][1]] : null; };
   const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : BOOL_KEYS.includes(base) ? (v ? 'CÓ' : 'KHÔNG')
     : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—')
-    : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
+    : base === 'rd_cal' ? (v < 0 ? '—' : v) : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
   fillShowerCfg(d.cfg);
   fillNodeSetup(d);
   const keys = Object.keys(d).filter(k => k !== 'cfg');
@@ -803,7 +816,53 @@ function fillNodeSetup(d) {
     nodes.forEach(n => sel.add(new Option((n.startsWith('xp') ? 'Trạm xà phòng ' : 'Ô ') + n.replace(/\D+/, ''), n)));
     if (nodes.includes(had)) sel.value = had; else nsPrefill();
   }
+  nsRdStatus();
 }
+// Radar RD-03: mỗi cổng 0,7 m; cổng n phủ từ n*0,7 m đến (n+1)*0,7 m
+const RD_GATE_M = 0.7;
+for (let g = 0; g <= 15; g++) {
+  $('nsRdMin').add(new Option((g * RD_GATE_M).toFixed(1).replace('.', ',') + ' m', g));
+  $('nsRdMax').add(new Option(((g + 1) * RD_GATE_M).toFixed(1).replace('.', ',') + ' m', g));
+}
+$('nsRdSens').oninput = () => { $('nsRdSensV').textContent = $('nsRdSens').value; };
+function nsRdStatus() {
+  const n = $('nsNode').value, d = nodeTele;
+  const uart = !!(n && d[n + '_rd_uart']);
+  $('nsRdBox').hidden = !uart;
+  if (!uart) return;
+  const parts = [];
+  const cal = d[n + '_rd_cal'];
+  if (cal !== undefined && cal >= 0) parts.push('Đang hiệu chỉnh nền: ' + cal + ' %');
+  else if (d[n + '_rd_cal_err']) parts.push('Hiệu chỉnh lỗi, thử lại');
+  parts.push(d[n + '_rd_calibrated'] ? 'Ngưỡng: đã hiệu chỉnh nền' : 'Ngưỡng: xuất xưởng');
+  const cm = d[n + '_rd_dist_cm'];
+  parts.push(cm ? 'Mục tiêu cách ' + (cm / 100).toFixed(2).replace('.', ',') + ' m' : 'Không thấy mục tiêu');
+  if (d[n + '_rd_min'] !== undefined) parts.push('Radar đang đặt ' + (d[n + '_rd_min'] * RD_GATE_M).toFixed(1).replace('.', ',') + '–' + ((d[n + '_rd_max'] + 1) * RD_GATE_M).toFixed(1).replace('.', ',') + ' m, nhạy ' + d[n + '_rd_sens'] + ', giữ ' + d[n + '_rd_delay'] + ' s');
+  $('nsRdStat').textContent = parts.join(' · ');
+}
+function nsRdPrefill() {
+  const n = $('nsNode').value, d = nodeTele;
+  if (d[n + '_rd_min'] !== undefined) $('nsRdMin').value = String(d[n + '_rd_min']);
+  if (d[n + '_rd_max'] !== undefined) $('nsRdMax').value = String(d[n + '_rd_max']);
+  $('nsRdSens').value = String(d[n + '_rd_sens'] || 5); $('nsRdSensV').textContent = $('nsRdSens').value;
+  if (d[n + '_rd_delay'] !== undefined) $('nsRdDelay').value = d[n + '_rd_delay'];
+  nsRdStatus();
+}
+const nsNum = () => parseInt($('nsNode').value.replace(/\D+/, ''));
+$('btnRdSet').onclick = () => {
+  const mn = parseInt($('nsRdMin').value), mx = parseInt($('nsRdMax').value), dl = parseInt($('nsRdDelay').value);
+  if (mn > mx) return alert('Khoảng "bắt từ" phải nhỏ hơn "đến"');
+  if (!(dl >= 0 && dl <= 254)) return alert('Thời gian giữ 0–254 giây');
+  cmd('node_setup', { node: nsNum(), radar_min_gate: mn, radar_max_gate: mx, radar_sens: parseInt($('nsRdSens').value), radar_delay_s: dl });
+};
+$('btnRdCal').onclick = () => {
+  if (!confirm('Hiệu chỉnh nền mất khoảng 30–60 giây. Để ô TRỐNG, không ai đứng trước radar, nên mở nước như khi tắm. Bắt đầu?')) return;
+  cmd('node_setup', { node: nsNum(), radar_action: 'calib' });
+};
+$('btnRdFac').onclick = () => {
+  if (!confirm('Bỏ kết quả hiệu chỉnh và độ nhạy, trả ngưỡng radar về mức xuất xưởng?')) return;
+  cmd('node_setup', { node: nsNum(), radar_action: 'factory' });
+};
 function nsPrefill() {
   const n = $('nsNode').value; if (!n) return;
   const xp = n.startsWith('xp'), d = nodeTele;
@@ -813,6 +872,7 @@ function nsPrefill() {
   if (d[n + '_radar_high'] !== undefined) $('nsRadar').value = d[n + '_radar_high'] ? '1' : '0';
   if (d[n + '_ppl'] !== undefined) $('nsPpl').value = d[n + '_ppl'];
   if (d[n + '_level_gnd_low'] !== undefined) $('nsLevel').value = d[n + '_level_gnd_low'] ? '1' : '0';
+  nsRdPrefill();
 }
 $('nsNode').onchange = nsPrefill;
 $('btnNodeSetup').onclick = () => {

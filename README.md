@@ -186,12 +186,14 @@ Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub
 | Mất mạng Hub | S3 ghi sự kiện vào flash (tối đa 2000), có mạng thì gửi lần lượt, chỉ xóa khi Hub xác nhận |
 | Cửa khu sạch mở quá 30 s | Còi + loa nhắc đóng cửa + thông báo app (chỉ khi có lắp công tắc cửa) |
 
-**Chân C3 SuperMini** (`node_config.h`; tránh GPIO2/8/9, 18/19):
+**Chân C3 SuperMini** (`node_config.h`; tránh GPIO8/9, 18/19; GPIO2 chỉ dùng cho chân RX radar ở trạm xà phòng):
 
 | Thiết bị | Ô tắm | Trạm xà phòng |
 |---|---|---|
 | RC522 SCK / MOSI / MISO / SS / RST | 4 / 6 / 5 / 7 / 10 | 4 / 6 / 5 / 7 / 10 |
 | Cảm biến người (RD-03 OT1, hoặc IR) | GPIO3 | GPIO3 |
+| RD-03 TX → C3 (UART 115200, đọc cài đặt/khoảng cách) | GPIO20 | GPIO20 |
+| C3 → RD-03 RX (ghi cài đặt) | GPIO21 | GPIO2 |
 | YF-S201 dây vàng qua chia áp 10k/20k | GPIO1 | – |
 | MOSFET van nước 12 V thường đóng | GPIO0 | – |
 | MOSFET bơm xà phòng / van xà phòng | – | GPIO0 / GPIO1 |
@@ -204,6 +206,13 @@ Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub
 2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Trạm xà phòng: `vaitro xaphong` và `so <số trạm, vd 10>`. Hai cửa: ô thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`. Các mục số ô, nhóm, radar, phao, xung/lít cũng cài được trên trang Hub (khung "Cài node C3" ở trang Giám sát & điều khiển khi chọn bộ trung tâm S3) khi node đang online; khóa phòng, số phòng và vai trò chỉ cài qua Serial.
 3. C3 tự dò kênh và kết nối S3 (LED nháy nhanh = chưa kết nối). Gõ `status` trên S3 để xem danh sách node.
 4. Gán S3 vào phòng trên trang Hub. Mốc cài đặt (lít, xà phòng, cửa, âm lượng...) hiện ở trang Giám sát & điều khiển → "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3. Có nút mở cửa, đổi chế độ cửa (tự động / luôn mở / khóa) và mồi bơm xà phòng.
+
+**Radar RD-03 nối đủ chân** (5 dây: 3V3, GND, OT1→GPIO3, TX→GPIO20, RX←GPIO21 ở ô tắm hoặc GPIO2 ở trạm xà phòng). OT1 vẫn báo có người như cũ; UART dùng để cài radar. Nếu chỉ nối OT1, node vẫn chạy và mục radar trên Hub bị ẩn. Cài trên trang Hub, khung "Cài node C3", dòng **Radar RD-03** (hoặc Serial trên C3):
+- **Khoảng cách** "Bắt từ … đến …": radar chia 16 cổng, mỗi cổng 0,7 m (cổng n phủ n×0,7 đến (n+1)×0,7 m). Ô tắm 1×1 m đặt radar trên tường thường chọn 0–1,4 m để không bắt người ở ô bên cạnh / lối đi. Serial: `rdgan <0-15>`, `rdxa <0-15>`.
+- **Độ nhạy** 1–10 (5 = ngưỡng gốc; mỗi nấc ±1,5 dB). Bắt nhầm khi ô trống thì giảm, người đứng yên bị mất thì tăng. Serial: `rdnhay <1-10>`.
+- **Giữ "có người"** (giây) sau khi mất mục tiêu: nên 1–3 s, vì thời gian xả nước khi vắng người được tính sau mốc này. Serial: `rdgiu <giây>`.
+- **Hiệu chỉnh nền** (`rdhieuchinh`): radar tự đo nhiễu môi trường 30–60 s rồi đặt ngưỡng từng cổng. Làm khi ô TRỐNG và nên mở nước như lúc tắm để radar học nhiễu tia nước. Ngưỡng sau hiệu chỉnh thành mốc gốc cho độ nhạy. **Về ngưỡng xuất xưởng** (`rdgoc`) bỏ kết quả hiệu chỉnh.
+- Trang Hub hiện khoảng cách mục tiêu đang thấy và tiến độ hiệu chỉnh. Xem trên Serial: `rd`. Cài đặt lưu trong flash C3 và ghi lại xuống radar mỗi lần khởi động (thay radar cũng tự nhận cài đặt cũ).
 
 Thử không cần cảm biến (gõ trên C3): `the AABBCCDD` (giả lập quẹt thẻ), `gia nguoi 1`, `gia nuoc 12` (L/phút), `gia muc 1`, `gia tat`. Trên S3: `cua AABBCCDD [1|2]`, `xp AABBCCDD` (ghi thẻ đã phun), `play 4 3`.
 
