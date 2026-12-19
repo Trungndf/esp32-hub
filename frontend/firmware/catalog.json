@@ -107,36 +107,36 @@
     },
     {
       "id": "shower-node-c3",
-      "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
-      "version": "1.2.0",
+      "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / lối vào zíc zắc)",
+      "version": "2.3.0",
       "needsWifi": false,
       "targets": [
         "esp32c3"
       ],
-      "description": "Một firmware cho cả ô tắm và trạm phun xà phòng, chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: RC522 SCK4 MOSI6 MISO5 SS7 RST10, radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RD-03 RX←GPIO21 (cài khoảng cách, độ nhạy, thời gian giữ, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET). Trạm xà phòng: RC522 như trên, cảm biến người GPIO3 (nếu dùng RD-03: TX→GPIO20, RX←GPIO2), bơm GPIO0, van GPIO1, phao mức bình GPIO21. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>. Không cần cấu hình WiFi.",
+      "description": "Một firmware cho cả ô tắm và lối vào zíc zắc (không dùng thẻ RFID), chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RX←GPIO5 (cài khoảng cách, độ nhạy, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), không dùng van; đèn LED xanh GPIO6 sáng khi tắm đạt, đèn LED đỏ GPIO7 chớp mã lỗi (3 nhanh 1 chậm: mất kết nối S3; 4 nhanh 2 chậm: lỗi cảm biến lưu lượng; 2 nhanh 3 chậm: lỗi radar). Lối vào zíc zắc: mỗi đầu 1 cảm biến Omron E3JK-DR11 (qua opto PC817) vừa đếm vừa điều khiển bơm phun GPIO0: C1 GPIO3 đếm người vào + bật bơm, C2 GPIO4 đếm người ra, bơm chạy khi còn người trong zíc zắc, C2 thấy người đi ngược thì ngắt bơm; phao mức bình GPIO21 (tùy chọn). Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|loivao, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>, nhom 2 nếu thuộc cửa 2. Không cần cấu hình WiFi.",
       "builds": {
         "esp32c3": {
           "file": "06_shower_node_c3.esp32c3.bin",
-          "size": 826416,
-          "sha256": "d63aed18500fc313eaba4b45da8e96a53a5c55717d77787128fd3d33df12084f"
+          "size": 819216,
+          "sha256": "ed91c1ac112fd98b1c55e3b897af24885efffcb7710be8bea12ebf26bcfa40f1"
         }
       },
       "source": "firmware/demos/06_shower_node_c3/"
     },
     {
       "id": "shower-gateway",
-      "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
-      "version": "1.2.0",
+      "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa qua khu sạch, chuyển dữ liệu lên Hub)",
+      "version": "2.3.0",
       "needsWifi": true,
       "targets": [
         "esp32s3-n16r8"
       ],
-      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) qua ESP-NOW có mã xác thực. Đọc loa trung tâm cho mọi ô (MAX98357A BCLK15 LRC16 DIN7), OLED SDA41 SCL42. Kiểm tra thẻ đã phun xà phòng trước khi cho tắm. Điều khiển 1 hoặc 2 cửa khu sạch: RC522 SCK12 MOSI11 MISO13 RST9, cửa 1 SS10 relay17 reed18 nút21, cửa 2 SS14 relay1 reed2 nút4; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub, mất mạng không mất dữ liệu. Mọi mốc thời gian cài trên trang Hub. Sau khi nạp, đặt khóa phòng qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
+      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, lối vào zíc zắc) qua ESP-NOW có mã xác thực, không dùng thẻ RFID. Tính chu kỳ nhóm: người qua C1 (cửa lối vào zíc zắc) thì bắt đầu đếm ngược (mặc định 7 phút, tính lại mỗi người); chỉ khi mọi ô của nhóm đều đạt và số lượt đạt đủ số người vào thì loa mới mời qua khu sạch; ô không đạt thì loa nhắc tắm lại tới khi đạt. Cửa qua khu sạch không khóa, chỉ thông báo bằng loa. Đếm người qua cửa khu sạch (GPIO10 cửa 1, GPIO14 cửa 2, tùy chọn): qua đủ thì báo nhóm sau, qua sớm thì loa nhắc và báo app. C2 tắt theo 2 khung giờ vào ca. Loa trung tâm MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42, đèn xanh 39 đỏ 40 (tùy chọn). Lưu sự kiện vào flash rồi gửi Hub. Mọi mốc cài trên trang Hub. Sau khi nạp, đặt qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
       "builds": {
         "esp32s3-n16r8": {
           "file": "07_shower_gateway_s3.esp32s3-n16r8.bin",
-          "size": 1672400,
-          "sha256": "a0ee3f04341bd661fbace6f74ad29a8594a89ecf434a2df4907b0a0d5bc96292"
+          "size": 1611888,
+          "sha256": "2f765c80dbdfae52551c2cc9ca048bf981263be3b4ddd7be63e3a9222748a247"
         }
       },
       "source": "firmware/demos/07_shower_gateway_s3/"

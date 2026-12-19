@@ -10,15 +10,16 @@ const RATE = 24000;                // Google TTS trả MP3 24 kHz mono: giữ ng
 const MAX_TEXT = 500;
 const PLAY_TTL_MS = 120e3;         // lệnh phát quá 2 phút chưa tới được loa thì bỏ (không phát muộn)
 const DEFAULTS = { volume: 70, chime: true, quiet: { enabled: true, from: '21:00', to: '06:30' }, dedupe_s: 60 };
-// Sự kiện khu tắm có thể đọc ra loa. Biến: {o} số ô, {cua} tên cửa, {tram} số trạm, {node} tên node,
-// {phong} tên phòng tắm, {khu} khu, {site} tên site
+// Sự kiện khu tắm có thể đọc ra loa. Biến: {o} số ô, {cua} tên cửa, {tram} số lối vào, {node} tên node,
+// {phong} tên phòng tắm, {khu} khu, {site} tên site, {lydo} lý do cửa chưa mở
 const EVENTS = {
   stall_fail: { name: 'Ô tắm không đạt', template: 'Chú ý, ô tắm số {o} chưa đạt, đề nghị tắm lại.', enabled: true },
-  soap_skip:  { name: 'Vào ô khi chưa phun xà phòng', template: 'Ô tắm số {o}: chưa phun xà phòng.', enabled: false },
-  door_deny:  { name: 'Bị từ chối ở cửa khu sạch', template: 'Có người bị từ chối vào {cua}.', enabled: false },
+  group_hold: { name: 'Hết giờ nhưng nhóm chưa được qua khu sạch', template: 'Chú ý, {lydo}, chưa được qua khu sạch.', enabled: true },
+  group_early: { name: 'Có người qua khu sạch khi chưa được phép', template: 'Chú ý, có người qua {cua} khu sạch khi nhóm chưa tắm đạt.', enabled: true },
   door_alarm: { name: 'Cửa khu sạch mở quá lâu', template: 'Chú ý, cửa {cua} đang mở quá lâu.', enabled: true },
-  soap_low:   { name: 'Trạm xà phòng sắp hết', template: 'Trạm xà phòng số {tram} sắp hết dung dịch.', enabled: true },
+  soap_low:   { name: 'Bình sát trùng lối vào sắp hết', template: 'Bình sát trùng ở lối vào số {tram} sắp hết dung dịch.', enabled: true },
   node_lost:  { name: 'Node mất kết nối', template: '{node} mất kết nối với bộ trung tâm.', enabled: false },
+  sensor_fault: { name: 'Ô tắm lỗi cảm biến', template: 'Ô tắm số {o} bị lỗi {cambien}, đề nghị kiểm tra.', enabled: false },
 };
 
 // ---------------------------------------------------------------- âm thanh ----

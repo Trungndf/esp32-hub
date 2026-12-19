@@ -114,8 +114,8 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 |---|---|
 | `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
 | `05_shower_button` | Bản mô phỏng 6 ô tắm bằng công tắc + định danh người tắm bằng thẻ RFID RC522 (chỉ ESP32-S3 N16R8). Xem mục bên dưới |
-| `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **trạm phun xà phòng**, liên lạc với bộ trung tâm S3 qua ESP-NOW. Xem mục "Hệ thống C3 + S3" |
-| `07_shower_gateway_s3` | Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm: loa, OLED, kiểm tra xà phòng, 1 hoặc 2 cửa khu sạch, lưu sự kiện vào flash rồi gửi Hub |
+| `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **lối vào zíc zắc**, liên lạc với bộ trung tâm S3 qua ESP-NOW, không dùng thẻ (lối vào: mỗi đầu zíc zắc 1 Omron E3JK-DR11 vừa đếm vừa điều khiển bơm phun: C1 đếm vào, C2 đếm ra, bơm chạy khi còn người trong zíc zắc). Xem mục "Hệ thống C3 + S3" |
+| `07_shower_gateway_s3` | Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm (không dùng thẻ): loa, OLED, chu kỳ nhóm cho 1 hoặc 2 cửa qua khu sạch (đếm người qua C1, chỉ mời qua khi mọi ô đạt, cửa không khóa, đếm người qua và báo người qua sớm), lưu sự kiện vào flash rồi gửi Hub |
 | `08_office_speaker` | Loa thông báo văn phòng ESP32-S3 N16R8 + DAC PCM5102A + amply: đọc câu Hub soạn (giọng Google), hẹn giờ, đọc theo sự kiện khu tắm. Xem [docs/loa_van_phong.md](docs/loa_van_phong.md) |
 
 Các demo dùng thư viện `firmware/libraries/HubClient` (WebSocket 2 chiều, tự kết nối lại, đọc cấu hình từ `hubcfg`, tự chọn LED theo chip).
@@ -170,62 +170,84 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 - OLED: ô đã quẹt thẻ có dấu `#`; có người mà chưa quẹt thẻ thì nhấp nháy `THE?`.
 - Web: dữ liệu từng ô hiện dạng "Ô 3 · Nước đã tính", "Ô 3 · Người tắm" (tên theo thẻ). Ô "Lượng nước cần đạt" dùng đơn vị giây cho bản này; "Reset lượt tắm" chọn được một ô hoặc tất cả.
 
-### Hệ thống C3 + S3 có trạm xà phòng (`06_shower_node_c3` + `07_shower_gateway_s3`)
-Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub) và **mỗi ô tắm / mỗi trạm xà phòng một ESP32-C3 SuperMini** (không cần WiFi). C3 nói chuyện với S3 bằng ESP-NOW trên kênh WiFi của router.
+### Hệ thống C3 + S3 theo chu kỳ nhóm, không dùng thẻ (`06_shower_node_c3` + `07_shower_gateway_s3`)
+Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub, loa thông báo ở cửa qua khu sạch), **mỗi ô tắm một ESP32-C3 SuperMini** và **một ESP32-C3 ở lối vào zíc zắc** (không cần WiFi). C3 nói chuyện với S3 bằng ESP-NOW trên kênh WiFi của router. Từ bản 2.0 không còn thẻ RFID; bản 2.1 bỏ trạm phun xà phòng và khóa cửa, chạy theo "Nguyên lý vận hành nhà tắm thông minh theo thiết kế tập thể" (sơ đồ: [docs/so_do_chu_ky_nhom.pdf](docs/so_do_chu_ky_nhom.pdf)):
 
-**Quy trình của người tắm:** quẹt thẻ ở trạm xà phòng → đứng vào vị trí, bơm phun 15 s → vào ô tắm quẹt thẻ (S3 kiểm tra thẻ đã phun xà phòng trong 15 phút) → van mở, tắm đủ 20 L khi có người → loa "đạt" → quẹt thẻ ở cửa khu sạch, cửa mở 5 s. Mọi mốc cài trên trang Hub.
+- **Lối vào zíc zắc** (thay trạm xà phòng): người đi một hàng qua đường zíc zắc có vòi phun sát trùng.
+- Mỗi đầu zíc zắc chỉ **một** cảm biến Omron **E3JK-DR11**, vừa đếm vừa điều khiển bơm (bản 2.3).
+- **C1** ở đầu zíc zắc: tia bị che thì **bơm phun bật ngay**; người đi qua hết (tia hết che) thì S3 đếm thêm 1 người vào.
+- **C2** ở **cuối zíc zắc**: đếm người ra khỏi zíc zắc (người đã qua C1 trong `walk_s` giây, mặc định 20 s, tối thiểu 1,5 s). **Bơm chạy suốt khi còn người trong zíc zắc**; người cuối ra C2 thì bơm chạy thêm `spray_s` (mặc định 5 s) rồi tắt. Ai qua C1 mà quá `walk_s` không thấy ra ở C2 thì thôi tính. C2 thấy người khi zíc zắc **đang trống** = người đi **ngược** từ trong ra: **ngắt bơm ngay**, C1 không đếm, không bật bơm trong 5 s. Tắt C2 trong 2 khung giờ vào ca (mặc định 06:30–07:30 và 13:30–14:15); lúc đó bơm chạy theo C1 và tắt sau `walk_s`.
+- **Cửa qua khu sạch** (trước đây gọi T1): sau ô tắm cuối, **không khóa**. S3 chỉ thông báo bằng loa (thêm đèn xanh/đỏ nếu lắp) và đếm người qua bằng cảm biến (tùy chọn).
+
+**Một chu kỳ nhóm (mỗi cửa một chu kỳ riêng; 2 cửa Nam/Nữ thì ô và lối vào nhóm 2 thuộc cửa 2):**
+1. Người đầu tiên qua C1: bắt đầu chu kỳ, bắt đầu đếm ngược (mặc định 7 phút).
+2. Mỗi người tiếp theo qua C1: đếm thêm 1, đếm ngược tính lại từ đầu. Cách người trước quá 2 phút thì ghi "vào muộn" (vẫn đếm).
+3. Ô tắm không cần thẻ, không dùng van (chỉ radar + cảm biến lưu lượng): nước chỉ được tính khi radar thấy người. Đủ 20 L → ĐẠT. Xả nước khi vắng người quá 5 s → KHÔNG ĐẠT, tắm lại từ đầu.
+4. Hết đếm ngược, **loa chỉ mời qua khu sạch khi đủ cả ba điều kiện:** không còn ô nào lỗi (KHÔNG ĐẠT hoặc bỏ dở chưa đủ nước), không còn ô đang tắm dở, và số lượt ĐẠT ≥ số người C1 đã đếm (tắt được). Ví dụ 5 ô, 1 ô không đạt → chưa mời qua tới khi ô đó tắm lại và đạt; ô lỗi bắt đầu tắm lại thì đếm ngược tính lại từ lúc đó.
+5. Thiếu điều kiện: loa ("Còn ô tắm chưa đạt, chưa được qua khu sạch…" hoặc "Số lượt tắm đạt chưa đủ…") mỗi 30 s, đèn đỏ, app nhận thông báo loại **Cửa**.
+6. Đủ điều kiện: loa "Cả nhóm đã tắm đạt, mời qua khu sạch", đèn xanh. Cảm biến ở cửa đếm người qua; qua đủ số người vào (hoặc hết 5 phút) → loa "Nhóm trước đã qua khu sạch, mời nhóm tiếp theo vào", bản ghi chu kỳ lên Hub. Người qua C1 lúc này → bắt đầu chu kỳ mới, không cộng dồn.
+7. **Có người qua cửa khu sạch khi chưa được mời** (cửa không khóa): loa "Chưa được qua khu sạch, vui lòng quay lại ô tắm", đèn đỏ, app nhận thông báo, chu kỳ ghi số lần qua sớm.
+8. Có người tắm ở ô mà C1 không đếm được → S3 vẫn mở chu kỳ (ghi "không qua C1") và chỉ mời qua khi ô đó đạt.
+
+Trên trang Hub (Giám sát & điều khiển, chọn bộ trung tâm S3), khung **Chu kỳ nhóm – cửa qua khu sạch** hiện từng cửa: thời gian còn lại, số vào / đạt / không đạt / qua khu sạch, ô đang lỗi, số lần qua sớm, lý do chưa cho qua; nút **Cho qua cưỡng bức** (loa mời qua, ghi nhật ký người bấm, app nhận thông báo), **Xóa lỗi ô** (khi cảm biến ô hỏng), **Hủy chu kỳ**, và **+1 người vào / +1 người qua** để thử khi chưa lắp cảm biến. Bên dưới là **Lịch sử chu kỳ**. Mọi mốc (đếm ngược, khoảng cách 2 người, điều kiện đủ lượt, có cảm biến đếm, thời gian chờ qua tối đa, thời gian bơm, thời gian đi hết zíc zắc, C2 và 2 khung giờ tắt C2, múi giờ) nằm trong "Cài đặt mốc ô tắm". Nút **Chạy thử bơm phun 5 giây** để mồi bơm.
 
 | Tình huống | Hệ thống làm gì |
 |---|---|
-| Quẹt thẻ vào ô khi chưa phun xà phòng | Không nhận thẻ, van đóng, loa "Ô tắm số N. Bạn chưa phun xà phòng, vui lòng quay lại trạm phun xà phòng", app nhận thông báo loại **Xà phòng** |
-| Bình xà phòng sắp hết (phao) | Trạm không phun (bảo vệ bơm), loa nhắc, app nhận thông báo. Trong lúc chờ châm, ô tắm **tạm miễn** kiểm tra xà phòng (lượt tắm ghi "được miễn") để không chặn người tắm |
-| Trạm xà phòng mất kết nối, hoặc phòng chưa có trạm | Tạm miễn kiểm tra như trên. Tắt hẳn yêu cầu xà phòng: đặt "Bắt buộc phun xà phòng" = 0 |
-| Xả nước khi không có người quá 5 s | KHÔNG ĐẠT, xóa lượng đã tính, loa đọc, app nhận thông báo |
-| C3 mất liên lạc S3 lúc quẹt thẻ | Mặc định vẫn cho tắm (lượt ghi "xà phòng: không rõ"), đổi bằng mốc "Mất liên lạc vẫn cho tắm" = 0. Bản ghi giữ trong C3 và gửi lại khi có liên lạc |
-| Node mất tín hiệu quá 1 phút | App nhận thông báo loại **Thiết bị** |
-| Mất mạng Hub | S3 ghi sự kiện vào flash (tối đa 2000), có mạng thì gửi lần lượt, chỉ xóa khi Hub xác nhận |
-| Cửa khu sạch mở quá 30 s | Còi + loa nhắc đóng cửa + thông báo app (chỉ khi có lắp công tắc cửa) |
+| Một ô KHÔNG ĐẠT hoặc bỏ dở | Chưa mời qua khu sạch tới khi ô đó tắm lại và đạt; loa nhắc mỗi 30 s, đèn đỏ, app nhận thông báo |
+| Số lượt đạt ít hơn số người vào (có người không vào ô tắm) | Chưa mời qua, loa + app. Người quản lý kiểm tra rồi cho qua cưỡng bức nếu cần |
+| Có người qua cửa khu sạch khi chưa được mời | Loa nhắc quay lại, đèn đỏ, app nhận thông báo, ghi vào lịch sử chu kỳ (cần cảm biến đếm ở cửa) |
+| Người đi ngược ra lối vào | C2 cuối zíc zắc báo → ngắt bơm ngay, C1 không đếm, không bật bơm trong 5 s (ngoài 2 khung giờ vào ca) |
+| Bình dung dịch sát trùng sắp hết (phao, tùy chọn) | Không bật bơm (bảo vệ bơm) nhưng vẫn đếm người, loa nhắc, app nhận thông báo |
+| Node mất tín hiệu quá 1 phút | App nhận thông báo loại **Thiết bị**. Ô lỗi vẫn chặn mời qua; dùng "Xóa lỗi ô" nếu ô hỏng |
+| Cảm biến của ô hỏng (bản 2.3) | Đèn đỏ ở ô chớp mã: **4 nhanh 2 chậm** = lỗi cảm biến lưu lượng (có người liên tục `flow_err_s` giây, mặc định 120, mà không có xung; hoặc đọc > 40 L/phút), **2 nhanh 3 chậm** = lỗi radar (RD-03 không trả lời UART 2 lần hỏi liên tiếp, hỏi mỗi 20 s khi ô trống). App nhận thông báo loại **Thiết bị**, hết lỗi tự tắt |
+| C3 mất kết nối với S3 | Đèn đỏ ở ô (và ở lối vào) chớp **3 nhanh 1 chậm**; ô vẫn tính đạt/không đạt, gửi lại khi có kết nối. Nhiều lỗi cùng lúc thì chớp lần lượt từng mã |
+| Mất mạng Hub | S3 vẫn chạy chu kỳ, ghi sự kiện vào flash (tối đa 2000), có mạng thì gửi lần lượt |
 
-**Chân C3 SuperMini** (`node_config.h`; tránh GPIO8/9, 18/19; GPIO2 chỉ dùng cho chân RX radar ở trạm xà phòng):
+**Chân C3 SuperMini** (`node_config.h`; tránh GPIO2/8/9, 18/19):
 
-| Thiết bị | Ô tắm | Trạm xà phòng |
+| Thiết bị | Ô tắm | Lối vào zíc zắc |
 |---|---|---|
-| RC522 SCK / MOSI / MISO / SS / RST | 4 / 6 / 5 / 7 / 10 | 4 / 6 / 5 / 7 / 10 |
-| Cảm biến người (RD-03 OT1, hoặc IR) | GPIO3 | GPIO3 |
-| RD-03 TX → C3 (UART 115200, đọc cài đặt/khoảng cách) | GPIO20 | GPIO20 |
-| C3 → RD-03 RX (ghi cài đặt) | GPIO21 | GPIO2 |
+| Radar RD-03 OT1 (ô tắm) / **C1 Omron E3JK-DR11** qua opto PC817 | GPIO3 | GPIO3 |
+| **C2** cuối zíc zắc, đếm người ra (E3JK qua PC817; chạm GND = có người) | – | GPIO4 |
+| RD-03 TX → C3 / C3 → RD-03 RX (UART cài radar) | GPIO20 / GPIO5 | – |
 | YF-S201 dây vàng qua chia áp 10k/20k | GPIO1 | – |
-| MOSFET van nước 12 V thường đóng | GPIO0 | – |
-| MOSFET bơm xà phòng / van xà phòng | – | GPIO0 / GPIO1 |
-| Phao báo mức bình (nối GND, pull-up nội) | – | GPIO21 |
+| MOSFET hoặc relay **bơm phun** (ô tắm không dùng van từ bản 2.2) | – | GPIO0 |
+| **Đèn LED xanh** (qua 330 Ω, sáng liên tục khi lượt tắm ĐẠT) | GPIO6 | – |
+| **Đèn LED đỏ** (qua 330 Ω, chớp mã lỗi; lối vào chỉ báo mất kết nối) | GPIO7 | GPIO7 (tùy chọn) |
+| Phao báo mức bình dung dịch (tùy chọn, nối GND, pull-up nội) | – | GPIO21 |
 
-**Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42, RC522 cửa SCK12 MOSI11 MISO13 RST9; cửa 1: SS10, relay khóa 17, công tắc cửa (reed) 18, nút mở bên trong 21; cửa 2: SS14, relay 1, reed 2, nút 4; còi 47, LED xanh 39, đỏ 40. Relay hút = mở khóa (khóa từ: cấp nguồn khóa qua tiếp điểm NC của relay, nút khẩn cấp NC nối tiếp nguồn khóa).
+**Đấu Omron E3JK-DR11** (phản xạ khuếch tán, tầm 2,5 m, nguồn 24–240 V AC/DC, ngõ ra relay SPDT 3 tiếp điểm Ta/Tb/Tc): cấp nguồn riêng cho cảm biến (dây nâu/xanh, 24 V DC hoặc 220 V AC), **không nối dây nguồn của cảm biến vào mạch C3**. Relay của E3JK cần dòng tối thiểu **10 mA ở 5 V**, nên **không nối tiếp điểm thẳng vào GPIO**: đấu qua opto **PC817** như sơ đồ: +5V → 330 Ω → PC817 chân 1, chân 2 → Tb (thường mở, dây đỏ); Tc (chân chung, dây đen) → GND; PC817 chân 4 → GPIO (kéo lên 3V3 qua 10 k, tụ 100 nF xuống GND), chân 3 → GND. Ta (thường đóng, dây trắng) để trống. Màu dây theo bảng của nhà phân phối, cần đối chiếu nhãn cáp. Đặt công tắc **Light-ON**, dùng đồng hồ xác nhận Tb đóng với Tc khi có người (có người = GPIO mức THẤP, mặc định của firmware lối vào; ngược lại gõ `c1muc 1` hoặc chọn "mức CAO" trên Hub). Lắp C1 ngang hông người (~1 m), chiếu ngang lối đi, chỉnh núm độ nhạy để không bắt tường đối diện. C2 cùng loại đặt ở cuối đường zíc zắc. Cảm biến đếm người qua cửa khu sạch trên S3 đấu giống hệt.
+
+**Sơ đồ nguyên lý đấu nối từng mạch (bản 2.3):** [docs/so_do_dau_noi/so_do_dau_noi_2_3.pdf](docs/so_do_dau_noi/so_do_dau_noi_2_3.pdf) (3 trang A3: C3 ô tắm, C3 lối vào zíc zắc, S3 trung tâm + cửa qua khu sạch).
+
+**Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42; **cảm biến đếm người qua cửa khu sạch** cửa 1 GPIO10, cửa 2 GPIO14 (E3JK qua opto PC817 như trên, hoặc tia hồng ngoại NPN; chạm GND = có người; 2 lần cắt tia cách nhau dưới 0,5 s tính là 1 người; không lắp thì đặt "Có cảm biến đếm người qua cửa khu sạch" = 0); đèn xanh GPIO39, đỏ GPIO40 (tùy chọn). Bản 2.1 không còn relay khóa, công tắc cửa, nút mở và còi.
 
 **Cài đặt lần đầu** (Serial Monitor 115200, mỗi lệnh lưu flash rồi tự khởi động lại):
 1. Nạp `07_shower_gateway_s3` cho S3 trên trang "Nạp firmware" (nhập WiFi + server như thường). Gõ `khoa <khóa phòng 8-63 ký tự>`, `phong <số phòng>`, nếu có 2 cửa (Nam/Nữ) thì `socua 2`.
-2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Trạm xà phòng: `vaitro xaphong` và `so <số trạm, vd 10>`. Hai cửa: ô thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`. Các mục số ô, nhóm, radar, phao, xung/lít cũng cài được trên trang Hub (khung "Cài node C3" ở trang Giám sát & điều khiển khi chọn bộ trung tâm S3) khi node đang online; khóa phòng, số phòng và vai trò chỉ cài qua Serial.
-3. C3 tự dò kênh và kết nối S3 (LED nháy nhanh = chưa kết nối). Gõ `status` trên S3 để xem danh sách node.
-4. Gán S3 vào phòng trên trang Hub. Mốc cài đặt (lít, xà phòng, cửa, âm lượng...) hiện ở trang Giám sát & điều khiển → "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3. Có nút mở cửa, đổi chế độ cửa (tự động / luôn mở / khóa) và mồi bơm xà phòng.
+2. Nạp `06_shower_node_c3` cho từng C3 (không cần WiFi). Gõ `khoa <đúng khóa phòng>`, `phong <số phòng>`, `so <số ô 1-30>`. Lối vào: `vaitro loivao` và `so <số lối vào, vd 10>`. Hai cửa: ô và lối vào thuộc khu Nữ gõ `nhom 2`. Radar mức thấp khi có người: `radar 0`; C1 lối vào mức cao khi có người: `c1muc 1`; phao ngược: `muc 0`; cảm biến lưu lượng khác YF-S201: `xung <số xung/lít>`. Các mục số node, nhóm, mức radar/C1, phao, xung/lít cũng cài được trên trang Hub (khung "Cài node C3") khi node đang online; khóa phòng, số phòng và vai trò chỉ cài qua Serial.
+3. C3 tự dò kênh và kết nối S3 (LED nháy nhanh = chưa kết nối). Gõ `status` trên S3 để xem danh sách node và chu kỳ.
+4. Gán S3 vào phòng trên trang Hub, chỉnh các mốc ở "Cài đặt mốc ô tắm"; S3 tự gửi xuống các C3.
+5. Bản 2.1 đổi giao thức ESP-NOW (ShowerLink VER 5): phải nạp lại **cả C3 lẫn S3**.
 
-**Radar RD-03 nối đủ chân** (5 dây: 3V3, GND, OT1→GPIO3, TX→GPIO20, RX←GPIO21 ở ô tắm hoặc GPIO2 ở trạm xà phòng). OT1 vẫn báo có người như cũ; UART dùng để cài radar. Nếu chỉ nối OT1, node vẫn chạy và mục radar trên Hub bị ẩn. Cài trên trang Hub, khung "Cài node C3", dòng **Radar RD-03** (hoặc Serial trên C3):
+**Radar RD-03 của ô tắm nối đủ chân** (5 dây: 3V3, GND, OT1→GPIO3, TX→GPIO20, RX←GPIO5). OT1 vẫn báo có người như cũ; UART dùng để cài radar. Nếu chỉ nối OT1, node vẫn chạy và mục radar trên Hub bị ẩn. Cài trên trang Hub, khung "Cài node C3", dòng **Radar RD-03** (hoặc Serial trên C3):
 - **Khoảng cách** "Bắt từ … đến …": radar chia 16 cổng, mỗi cổng 0,7 m (cổng n phủ n×0,7 đến (n+1)×0,7 m). Ô tắm 1×1 m đặt radar trên tường thường chọn 0–1,4 m để không bắt người ở ô bên cạnh / lối đi. Serial: `rdgan <0-15>`, `rdxa <0-15>`.
 - **Độ nhạy** 1–10 (5 = ngưỡng gốc; mỗi nấc ±1,5 dB). Bắt nhầm khi ô trống thì giảm, người đứng yên bị mất thì tăng. Serial: `rdnhay <1-10>`.
 - **Giữ "có người"** (giây) sau khi mất mục tiêu: nên 1–3 s, vì thời gian xả nước khi vắng người được tính sau mốc này. Serial: `rdgiu <giây>`.
 - **Hiệu chỉnh nền** (`rdhieuchinh`): radar tự đo nhiễu môi trường 30–60 s rồi đặt ngưỡng từng cổng. Làm khi ô TRỐNG và nên mở nước như lúc tắm để radar học nhiễu tia nước. Ngưỡng sau hiệu chỉnh thành mốc gốc cho độ nhạy. **Về ngưỡng xuất xưởng** (`rdgoc`) bỏ kết quả hiệu chỉnh.
 - Trang Hub hiện khoảng cách mục tiêu đang thấy và tiến độ hiệu chỉnh. Xem trên Serial: `rd`. Cài đặt lưu trong flash C3 và ghi lại xuống radar mỗi lần khởi động (thay radar cũng tự nhận cài đặt cũ).
 
-Thử không cần cảm biến (gõ trên C3): `the AABBCCDD` (giả lập quẹt thẻ), `gia nguoi 1`, `gia nuoc 12` (L/phút), `gia muc 1`, `gia tat`. Trên S3: `cua AABBCCDD [1|2]`, `xp AABBCCDD` (ghi thẻ đã phun), `play 4 3`.
+Thử không cần cảm biến (gõ trên C3): ô tắm `gia nguoi 1`, `gia nuoc 12` (L/phút); lối vào `gia c1 1` rồi `gia c1 0` (1 người đi qua C1), `gia c2 1`, `gia muc 1`; `gia tat` để trả về cảm biến thật. Trên S3: `c1 [1|2]` (1 người qua C1), `ra [1|2]` (1 người qua cửa khu sạch), `moc [1|2]` (cho qua cưỡng bức), `play 3`.
 
 **Bảo mật đường ESP-NOW:** mỗi gói có mã HMAC-SHA256 theo khóa phòng (gói giả hoặc của phòng khác bị bỏ), chống phát lại bằng nonce phiên do S3 cấp + số thứ tự. Phải đổi khóa mặc định (OLED/Serial nhắc). Mã nguồn giao thức: `firmware/libraries/ShowerLink`.
 
-Giọng loa trung tâm (30 câu "Ô tắm số N" và các câu xà phòng / cửa) nén IMA-ADPCM (~620 KB). Đổi câu: sửa `PHRASES` trong `firmware/tools/google_tts_gateway.py`, chạy script rồi `python3 firmware/build.py --demos 07_shower_gateway_s3`.
+Giọng loa trung tâm (30 câu "Ô tắm số N" và các câu lối vào / chu kỳ nhóm / cửa qua khu sạch) nén IMA-ADPCM (~570 KB). Đổi câu: sửa `PHRASES` trong `firmware/tools/google_tts_gateway.py`, chạy script rồi `python3 firmware/build.py --demos 07_shower_gateway_s3`.
 
 ### Loa thông báo văn phòng (`08_office_speaker`)
 Module chỉ để phát loa, nối WiFi thẳng lên Hub (không qua ESP-NOW). Trang Hub **Loa văn phòng**:
 - **Phát ngay**: gõ chữ, Hub tạo giọng Google tiếng Việt (cần Hub ra được Internet tới `translate.googleapis.com`), nén IMA-ADPCM 24 kHz, loa tải về rồi đọc. Chọn loa, số lần đọc, chuông "tinh tong". Có nút Thử loa và Dừng phát.
 - **Thư viện câu**: lưu câu hay dùng, nghe thử ngay trên trình duyệt.
 - **Hẹn giờ**: giờ HH:MM + ngày trong tuần (theo `TZ` của container backend).
-- **Đọc theo sự kiện khu tắm**: ô không đạt, chưa phun xà phòng, bị từ chối ở cửa, cửa mở quá lâu, trạm xà phòng sắp hết, node mất kết nối. Mỗi sự kiện bật/tắt và sửa câu được (biến `{o}`, `{cua}`, `{tram}`, `{node}`, `{phong}`, `{khu}`, `{site}`). Loa gắn vào một site chỉ đọc sự kiện của site đó; loa chưa gắn phòng đọc mọi sự kiện.
+- **Đọc theo sự kiện khu tắm**: ô không đạt, hết giờ nhưng nhóm chưa được qua khu sạch (ô lỗi / thiếu lượt đạt), có người qua khu sạch khi chưa được phép, cửa mở quá lâu (bản có khóa), bình sát trùng lối vào sắp hết, node mất kết nối. Mỗi sự kiện bật/tắt và sửa câu được (biến `{o}`, `{cua}`, `{tram}`, `{node}`, `{phong}`, `{khu}`, `{site}`, `{lydo}`). Loa gắn vào một site chỉ đọc sự kiện của site đó; loa chưa gắn phòng đọc mọi sự kiện.
 - **Cài đặt**: âm lượng (gửi xuống loa, lưu flash), chuông, giờ im lặng (lịch và sự kiện không phát; phát tay vẫn được), chống đọc lặp cùng câu.
 
 Loa lưu đệm câu đã tải trong flash (~10 MB), câu lặp lại không phải tải lại. Lệnh phát không tới được loa trong 2 phút thì bỏ (không đọc muộn). Đấu nối (1 loa nén 20 W, amply mono) cho văn phòng 400 m²: [docs/loa_van_phong.md](docs/loa_van_phong.md). Serial: `trangthai`, `vol 0-100`, `thu`, `xoadem`.
@@ -254,18 +276,19 @@ ESP32 → server:
 - `{"type":"event","kind":"stall_fail","stall":2,"uid":"04A1B2C3","nopres_s":2.3}` (ô vừa KHÔNG ĐẠT → thông báo)
 - `{"type":"event","kind":"door","eid":"<mã duy nhất>","door":"sach","uid":"04A1B2C3","allowed":true,"reason":"..."}` (quẹt thẻ cửa khu sạch; server trả `{"type":"event_ack","eid"}`, gửi lại không bị trùng)
 - `{"type":"event","kind":"card","stall":2,"uid":"04A1B2C3"}` (quẹt thẻ), `{"type":"event","kind":"shower_session","sid":..,"stall","uid","result","water_s","target_s","fails","duration_s","ended_ago_s"}` (lượt tắm; server trả `{"type":"event_ack","sid"}`). Bộ trung tâm S3 gửi `water_l`, `target_l` (lít), `soap` (`ok`/`none`/`waived`/`unknown`), `group` thay cho `water_s`.
+- Bộ trung tâm S3 bản không thẻ: `group_cycle {door, in, out, passes, fails, late, no_c1?, forced, released, wait_s, duration_s, stalls_fail?, end: ra_du|het_gio|nhom_moi|huy}` (kết thúc chu kỳ nhóm, lưu bảng `group_cycles`, xem `GET /api/shower/cycles?device=`), `group_alarm {door, reason: o_loi|thieu_luot, in, passes, stalls?}` (hết giờ nhưng chưa cho qua → thông báo app + loa văn phòng), `group_early {door, in, passes, reason, stalls?}` (có người qua khu sạch khi chưa được mời → thông báo app + loa văn phòng); `group_cycle` có thêm `early?` (số lần qua sớm, cột `early`)
 - Bộ trung tâm S3 (luôn có `eid`, server trả `event_ack` và bỏ trùng): `soap {station, uid, ok, sprayed_s}` (lưu lịch sử phun), `soap_skip {stall, uid}`, `soap_low {station, low}`, `door_alarm {door, open_s}`, `node_link {node, role, online}`, `stall_fail` có `eid`, `door` có `door: "sach2"` cho cửa 2.
 
 Server → ESP32:
 - `{"type":"command","id":12,"command":"door_open","payload":{"door":1}}`
 
-Lệnh cho phép (server kiểm tra tham số): `rgb`, `interval`, `reboot`, `shower_target`, `shower_reset`, `shower_config`, `shower_door`, `door_open`, `door_mode`, `soap_prime`, `node_setup`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
+Lệnh cho phép (server kiểm tra tham số): `rgb`, `interval`, `reboot`, `shower_target`, `shower_reset`, `shower_config`, `shower_door`, `door_open`, `door_mode`, `soap_prime`, `node_setup`, `group_release`, `group_clear`, `group_reset`, `group_sim`. Thêm lệnh mới ở `COMMANDS` trong `backend/server.js` và `hub.onCommand()` trong firmware.
 
 ## API REST
 Cần đăng nhập (cookie phiên `POST /api/auth/login`). Phía ESP32 vẫn dùng `DEVICE_TOKEN`.
 - `GET  /api/devices`, `GET /api/telemetry?device=...&limit=100`, `GET /api/commands?device=...`
 - `POST /api/command` `{"device_id":"esp32s3-01","command":"door_open","payload":{"door":1}}` (admin/operator)
-- Lệnh và tham số hợp lệ: `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-30}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó; bộ trung tâm S3 thêm `target_l` 1-200, `valve_mode` 0/1, `offline_accept` 0/1, `door_open_s` 1-30, `door_alarm_s` 0-600, `soap_required` 0/1, `soap_valid_s` 60-7200, `spray_s` 3-60, `soap_min_s` 1-60, `soap_arm_s` 5-120, `volume` 10-100), `shower_door {uid, door?: 1|2}` (mô phỏng quẹt thẻ cửa khu sạch), `door_open {door}`, `door_mode {door, mode: auto|open|locked}`, `soap_prime {station: 0 = mọi trạm, s: 1-30}`, `node_setup {node: 1-30, new_node?: 1-30, group?: 1|2, radar_high?: bool, level_gnd_low?: bool, pulses_per_l?: 50-5000}` (cài phần cứng node C3 qua bộ trung tâm S3; node phải đang online, đổi số/nhóm thì node khởi động lại)
+- Lệnh và tham số hợp lệ: `rgb {r,g,b: 0-255}`, `interval {ms: 500-600000}`, `reboot {}`, `shower_target {liters: 1-500}`, `shower_reset {stall: 0-30}` (0 = mọi ô), `shower_config {target_s, nopres_s, session_end_s, fail_repeat_s, card_repeat_s, door_valid_s}` (giây, gửi mục nào đổi mục đó; bộ trung tâm S3 thêm `target_l` 1-200, `valve_mode` 0/1, `offline_accept` 0/1, `door_open_s` 1-30, `door_alarm_s` 0-600, `soap_required` 0/1, `soap_valid_s` 60-7200, `spray_s` 3-60, `soap_min_s` 1-60, `soap_arm_s` 5-120, `volume` 10-100), `shower_door {uid, door?: 1|2}` (mô phỏng quẹt thẻ cửa khu sạch), `door_open {door}`, `door_mode {door, mode: auto|open|locked}`, `soap_prime {station: 0 = mọi trạm, s: 1-30}`, `node_setup {node: 1-30, new_node?: 1-30, group?: 1|2, radar_high?: bool, level_gnd_low?: bool, pulses_per_l?: 50-5000}` (cài phần cứng node C3 qua bộ trung tâm S3; node phải đang online, đổi số/nhóm thì node khởi động lại); bản không thẻ (S3 2.0) thêm vào `shower_config`: `spray_s` 3-120 và `walk_s` 3-120 (lối vào zíc zắc, S3 2.1), `flow_err_s` 0-255 (giây, ô tắm báo lỗi cảm biến lưu lượng, 0 = tắt, S3 2.2), `grp_countdown_s` 10-3600, `grp_gap_s` 10-1800, `grp_need_pass` 0/1, `grp_out_count` 0/1, `grp_release_s` 10-3600, `c2_enabled` 0/1, `c2_hold_s` 1-60, `c2_off1_from/to`, `c2_off2_from/to` (giờ phút HHMM, vd 630 = 06:30), `utc_offset_h` -12..14; lệnh chu kỳ nhóm `group_release {door}` (cho qua cưỡng bức), `group_clear {door, stall: 0-30}` (xóa lỗi ô, 0 = mọi ô), `group_reset {door}` (hủy chu kỳ), `group_sim {door, sensor: c1|out}` (giả lập 1 người vào / qua cửa khu sạch)
 - Quản trị (admin): `/api/admin/users` (`sites: [id]`), `/api/admin/devices/:id` (`name`, `room_id`), `/api/admin/audit`, `POST/PATCH/DELETE /api/admin/sites[/:id]` `{name, address}`, `/api/admin/rooms[/:id]` `{site_id, area, name}`
 - Site và thông báo: `GET /api/sites` (site → phòng → thiết bị, trạng thái, số liệu hôm nay), `GET /api/notifications?site&kind&before&limit`, `GET /api/shower/doors?site&from&to`, `GET /api/push/key`, `POST /api/push/subscribe|unsubscribe|test`, `PUT /api/me/notify {kinds: [stall_fail, session, door, soap, device]}`, `GET /api/shower/soaps?site&from&to` (lịch sử phun xà phòng)
 - Loa văn phòng: `GET /api/speaker` (cài đặt, loa, thư viện, lịch, quy tắc, lịch sử); admin/operator: `POST /api/speaker/play {text | clip_id, devices?, chime?, repeat?: 1-3}`, `POST /api/speaker/stop|test`, `POST/DELETE /api/speaker/clips[/:id] {title, text}`, `GET /api/speaker/clips/:id/audio.wav`, `PUT /api/speaker/settings {volume, chime, dedupe_s, quiet: {enabled, from, to}}`, `POST/PUT/DELETE /api/speaker/schedules[/:id] {clip_id, at: "HH:MM", days: bit 0 = CN ... bit 6 = T7, repeat, enabled}`, `PUT /api/speaker/rules/:event {enabled, template, repeat}`. Loa tải âm thanh ở `GET /api/speaker/clip/<sha>?id=&token=` (DEVICE_TOKEN). Lệnh thiết bị: `spk_play` (chỉ Hub gửi), `spk_stop`, `spk_test`, `spk_config {volume 0-100, chime, amp_warm_ms 0-3000, amp_hold_s 0-600}`

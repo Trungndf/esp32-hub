@@ -23,16 +23,12 @@ MAX_STALLS = 30
 PHRASES = [
     ("pass", "Bạn đã tắm đạt yêu cầu"),
     ("fail", "Bạn tắm chưa đạt, yêu cầu tắm lại"),
-    ("card_ok", "Đã nhận thẻ, mời bạn bắt đầu tắm"),
-    ("card_need", "Vui lòng quẹt thẻ trước khi tắm"),
-    ("no_soap", "Bạn chưa phun xà phòng, vui lòng quay lại trạm phun xà phòng"),
-    ("soap_ready", "Trạm xà phòng đã nhận thẻ, mời bạn đứng vào vị trí phun"),
-    ("soap_ok", "Đã phun xà phòng xong, mời bạn vào ô tắm"),
-    ("soap_short", "Phun xà phòng chưa đủ, vui lòng quẹt thẻ và phun lại"),
-    ("soap_low", "Trạm xà phòng sắp hết xà phòng, vui lòng báo người quản lý"),
-    ("door_ok", "Mời bạn vào khu sạch"),
-    ("door_deny", "Bạn chưa tắm đạt, không được vào khu sạch"),
-    ("door_ajar", "Cửa khu sạch đang mở, vui lòng đóng cửa"),
+    ("entry_low", "Bình dung dịch sát trùng ở lối vào sắp hết, vui lòng báo người quản lý"),
+    ("group_go", "Cả nhóm đã tắm đạt, mời qua khu sạch"),
+    ("group_wait", "Còn ô tắm chưa đạt, chưa được qua khu sạch. Vui lòng tắm lại cho đạt"),
+    ("group_few", "Số lượt tắm đạt chưa đủ so với số người đã vào, chưa được qua khu sạch"),
+    ("group_next", "Nhóm trước đã qua khu sạch, mời nhóm tiếp theo vào"),
+    ("group_early", "Chưa được qua khu sạch, vui lòng quay lại ô tắm"),
 ]
 
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,

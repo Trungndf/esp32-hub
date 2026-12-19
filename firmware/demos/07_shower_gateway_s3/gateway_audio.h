@@ -2,8 +2,8 @@
 #include <Arduino.h>
 // Thứ tự phải khớp PHRASES trong firmware/tools/google_tts_gateway.py
 enum GwSound : uint8_t {
-  GS_PASS, GS_FAIL, GS_CARD_OK, GS_CARD_NEED, GS_NO_SOAP, GS_SOAP_READY, GS_SOAP_OK, GS_SOAP_SHORT, GS_SOAP_LOW,
-  GS_DOOR_OK, GS_DOOR_DENY, GS_DOOR_AJAR, GS_COUNT
+  GS_PASS, GS_FAIL, GS_SOAP_LOW, GS_GROUP_OPEN, GS_GROUP_HOLD, GS_GROUP_SHORT, GS_GROUP_NEXT,
+  GS_GROUP_EARLY, GS_COUNT
 };
 void audioBegin();
 void audioSetVolume(uint8_t percent);

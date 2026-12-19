@@ -1,27 +1,32 @@
 /*
- * Demo 7 - Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm (hệ thống tắm có kiểm soát)
+ * Demo 7 - Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm (hệ thống tắm có kiểm soát), KHÔNG dùng thẻ RFID
  *
- *  - Các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) gửi dữ liệu về đây qua ESP-NOW,
+ *  - Các node ESP32-C3 (demo 06: ô tắm, lối vào zíc zắc) gửi dữ liệu về đây qua ESP-NOW,
  *    mỗi gói có mã HMAC theo khóa phòng, chống phát lại bằng nonce phiên + số thứ tự.
  *  - Loa trung tâm (MAX98357A) đọc thông báo cho mọi ô: "Ô tắm số N. Bạn tắm chưa đạt...".
- *  - Xà phòng: trạm phun báo "đã phun" theo thẻ. Ô tắm hỏi S3 khi có người quẹt thẻ: thẻ chưa phun
- *    trong soap_valid_s giây => không nhận thẻ, loa đọc "quay lại trạm phun xà phòng", báo app.
- *    Trạm xà phòng hết dung dịch / mất kết nối => tạm miễn kiểm tra (lượt tắm ghi "miễn").
- *  - Cửa khu sạch (1 hoặc 2 cửa, lệnh "socua 2"): quẹt thẻ có lượt ĐẠT trong door_valid_s giây và
- *    chưa dùng => mở khóa door_open_s giây. Chế độ 2 cửa: cửa 1 chỉ nhận lượt đạt của ô nhóm 1
- *    (vd Nam), cửa 2 của nhóm 2 (Nữ). Cửa mở quá door_alarm_s => còi + báo app.
- *    Nút mở bên trong luôn mở được cửa (thoát hiểm), kể cả khi cửa đang ở chế độ khóa.
- *  - Mọi sự kiện (lượt tắm, không đạt, phun xà phòng, cửa...) ghi vào flash (LittleFS) trước rồi
+ *  - CHU KỲ NHÓM cho từng cửa qua khu sạch (1 hoặc 2 cửa, lệnh "socua 2": cửa k theo node nhóm k).
+ *    Cửa qua khu sạch KHÔNG có khóa: S3 chỉ thông báo bằng loa (và đèn xanh/đỏ nếu lắp).
+ *    + Người đầu tiên qua C1 (cửa lối vào zíc zắc) => bắt đầu chu kỳ, đếm ngược grp_countdown_s.
+ *      Mỗi người sau qua C1: đếm thêm 1, đếm ngược lại từ đầu. Cách người trước quá grp_gap_s => báo "vào muộn".
+ *    + Hết đếm ngược, loa chỉ mời qua khu sạch khi: không còn ô nào lỗi (KHÔNG ĐẠT / bỏ dở chưa đủ nước), không
+ *      còn ô đang tắm dở, và (grp_need_pass = 1) số lượt ĐẠT >= số người C1 đã đếm. Thiếu => loa nhắc mỗi 30 s
+ *      + đèn đỏ + báo app. Ô lỗi bắt đầu tắm lại => đếm ngược tính lại từ lúc đó. Ô đó đạt => xóa lỗi.
+ *    + Đã mời qua: đếm người qua cửa khu sạch (cảm biến đếm). Qua đủ = số vào (hoặc hết grp_release_s) => loa
+ *      "mời nhóm tiếp theo", ghi bản ghi chu kỳ lên Hub. Người qua C1 lúc đó => chu kỳ mới.
+ *    + Có người qua cửa khu sạch khi CHƯA được mời => loa "chưa được qua khu sạch", báo app, ghi vào chu kỳ.
+ *    + Lối zíc zắc: C1 (đầu) đếm vào + bật bơm, C2 (cuối) đếm ra, bơm chạy khi còn người bên trong (node lối vào xử lý).
+ *      C2 thấy người khi zíc zắc trống = người đi ngược => ngắt bơm. S3 tắt C2 trong 2 khung giờ vào ca (cài trên Hub).
+ *    + Trên Hub có lệnh cho qua cưỡng bức / xóa lỗi ô / hủy chu kỳ.
+ *  - Mọi sự kiện (lượt tắm, không đạt, chu kỳ nhóm...) ghi vào flash (LittleFS) trước rồi
  *    gửi Hub, chỉ xóa khi Hub trả event_ack => mất mạng vẫn không mất dữ liệu (tối đa 2000 sự kiện).
  *  - Các mốc thời gian cài trên trang Hub (lệnh shower_config), S3 lưu và gửi xuống các node.
  *
- * Lệnh Serial 115200 (gõ "help"): status | nodes | khoa <chuỗi> | phong <n> | kenh <1-13> | socua 1|2
- *  | rele 1|0 | cua <uid> [1|2] | xp <uid> (giả lập đã phun xà phòng) | play <0-11> [ô] | khoidong
+ * Lệnh Serial 115200 (gõ "help"): status | khoa <chuỗi> | phong <n> | kenh <1-13> | socua 1|2
+ *  | c1 [1|2] (giả lập 1 người qua C1) | ra [1|2] (giả lập 1 người qua cửa khu sạch) | moc [1|2] (cho qua cưỡng bức)
+ *  | play <0-7> [ô] | khoidong
  */
 #include <HubClient.h>
 #include <Preferences.h>
-#include <SPI.h>
-#include <MFRC522.h>
 #include <LittleFS.h>
 #include <vector>
 #include <algorithm>
@@ -32,7 +37,7 @@
 #include "oled.h"
 
 #define FW_NAME "shower-gateway"
-#define FW_VERSION "1.2.0"
+#define FW_VERSION "2.3.0"
 using namespace sl;
 
 HubClient hub;
@@ -46,36 +51,41 @@ bool pushNow = false;
 struct Setup {
   uint8_t room = 1, channel = 1, doors = 1;
   String key = "doi-khoa-phong-nay";
-  bool relayHigh = RELAY_ACTIVE_HIGH_DEFAULT;
 } su;
 bool defaultKey = false;
 uint8_t key[32];
 
 float targetL = DEF_TARGET_L, nopresS = DEF_NOPRES_S, sessionEndS = DEF_SESSION_END_S, failRepeatS = DEF_FAIL_REPEAT_S,
-      cardRepeatS = DEF_CARD_REPEAT_S, valveMode = DEF_VALVE_MODE, offlineAccept = DEF_OFFLINE_ACCEPT,
-      doorValidS = DEF_DOOR_VALID_S, doorOpenS = DEF_DOOR_OPEN_S, doorAlarmS = DEF_DOOR_ALARM_S,
-      soapRequired = DEF_SOAP_REQUIRED, soapValidS = DEF_SOAP_VALID_S, sprayS = DEF_SPRAY_S, soapMinS = DEF_SOAP_MIN_S,
-      soapArmS = DEF_SOAP_ARM_S, volumePct = DEF_VOLUME;
+      sprayS = DEF_SPRAY_S, walkS = DEF_WALK_S, flowErrS = DEF_FLOW_ERR_S,
+      volumePct = DEF_VOLUME, grpCountdownS = DEF_GRP_COUNTDOWN_S, grpGapS = DEF_GRP_GAP_S, grpNeedPass = DEF_GRP_NEED_PASS,
+      grpOutCount = DEF_GRP_OUT_COUNT, grpReleaseS = DEF_GRP_RELEASE_S, c2Enabled = DEF_C2_ENABLED, c2HoldS = DEF_C2_HOLD_S,
+      c2Off1From = DEF_C2_OFF1_FROM, c2Off1To = DEF_C2_OFF1_TO, c2Off2From = DEF_C2_OFF2_FROM, c2Off2To = DEF_C2_OFF2_TO,
+      utcOffsetH = DEF_UTC_OFFSET_H;
 uint8_t cfgVer = 1;
+bool c2OnNow = true;
 
-struct CfgItem { const char *key, *pref; float *var, lo, hi; bool node; };
+struct CfgItem { const char *key, *pref; float *var, lo, hi; bool node; bool hhmm; };
 static const CfgItem CFG_ITEMS[] = {
-  {"target_l", "targetL", &targetL, 1, 200, true},
-  {"nopres_s", "nopres", &nopresS, 0.5f, 60, true},
-  {"session_end_s", "sessend", &sessionEndS, 5, 600, true},
-  {"fail_repeat_s", "failrep", &failRepeatS, 3, 120, true},
-  {"card_repeat_s", "cardrep", &cardRepeatS, 3, 120, true},
-  {"valve_mode", "valve", &valveMode, 0, 1, true},
-  {"offline_accept", "offacc", &offlineAccept, 0, 1, true},
-  {"door_valid_s", "doorvalid", &doorValidS, 60, 7200, false},
-  {"door_open_s", "dooropen", &doorOpenS, 1, 30, false},
-  {"door_alarm_s", "dooralarm", &doorAlarmS, 0, 600, false},
-  {"soap_required", "soapreq", &soapRequired, 0, 1, false},
-  {"soap_valid_s", "soapvalid", &soapValidS, 60, 7200, false},
-  {"spray_s", "spray", &sprayS, 3, 60, true},
-  {"soap_min_s", "soapmin", &soapMinS, 1, 60, true},
-  {"soap_arm_s", "soaparm", &soapArmS, 5, 120, true},
-  {"volume", "volume", &volumePct, 10, 100, false},
+  {"target_l", "targetL", &targetL, 1, 200, true, false},
+  {"nopres_s", "nopres", &nopresS, 0.5f, 60, true, false},
+  {"session_end_s", "sessend", &sessionEndS, 5, 600, true, false},
+  {"fail_repeat_s", "failrep", &failRepeatS, 3, 120, true, false},
+  {"spray_s", "spray", &sprayS, 3, 120, true, false},
+  {"walk_s", "walk", &walkS, 3, 120, true, false},
+  {"flow_err_s", "flowerr", &flowErrS, 0, 255, true, false},
+  {"volume", "volume", &volumePct, 10, 100, false, false},
+  {"grp_countdown_s", "grpcd", &grpCountdownS, 10, 3600, false, false},
+  {"grp_gap_s", "grpgap", &grpGapS, 10, 1800, false, false},
+  {"grp_need_pass", "grpneed", &grpNeedPass, 0, 1, false, false},
+  {"grp_out_count", "grpout", &grpOutCount, 0, 1, false, false},
+  {"grp_release_s", "grprel", &grpReleaseS, 10, 3600, false, false},
+  {"c2_enabled", "c2en", &c2Enabled, 0, 1, true, false},
+  {"c2_hold_s", "c2hold", &c2HoldS, 1, 60, true, false},
+  {"c2_off1_from", "c2o1f", &c2Off1From, 0, 2359, false, true},
+  {"c2_off1_to", "c2o1t", &c2Off1To, 0, 2359, false, true},
+  {"c2_off2_from", "c2o2f", &c2Off2From, 0, 2359, false, true},
+  {"c2_off2_to", "c2o2t", &c2Off2To, 0, 2359, false, true},
+  {"utc_offset_h", "utcoff", &utcOffsetH, -12, 14, false, false},
 };
 static inline uint32_t sec2ms(float v) { return (uint32_t)(v * 1000.0f + 0.5f); }
 static float r1(float v) { return roundf(v * 10) / 10; }
@@ -83,16 +93,15 @@ static float r1(float v) { return roundf(v * 10) / 10; }
 static Cfg nodeCfg() {
   Cfg c = {};
   c.ver = cfgVer;
-  c.valveMode = valveMode >= 0.5f;
-  c.offlineAccept = offlineAccept >= 0.5f;
+  c.c2On = c2OnNow;
+  c.c2Hold_s = (uint8_t)c2HoldS;
   c.target_dl = (uint16_t)(targetL * 10 + 0.5f);
   c.nopres_ds = (uint16_t)(nopresS * 10 + 0.5f);
   c.sessionEnd_s = (uint16_t)sessionEndS;
   c.failRepeat_s = (uint16_t)failRepeatS;
-  c.cardRepeat_s = (uint16_t)cardRepeatS;
   c.spray_ds = (uint16_t)(sprayS * 10 + 0.5f);
-  c.soapMin_ds = (uint16_t)(min(soapMinS, sprayS) * 10 + 0.5f);
-  c.soapArm_s = (uint16_t)soapArmS;
+  c.walk_ds = (uint16_t)(walkS * 10 + 0.5f);
+  c.flowErr_s = (uint8_t)flowErrS;
   return c;
 }
 
@@ -188,17 +197,6 @@ static void hubAck(const String &k) {
   inflightMs = 0;   // gửi tiếp ngay
 }
 
-// Thẻ vừa quẹt (chỉ gửi khi đang online, để trang Hub đăng ký thẻ mới)
-static void hubCard(uint8_t stall, const char *uid) {
-  if (!hubOk || !hub.connected()) return;
-  JsonDocument d;
-  d["type"] = "event";
-  d["kind"] = "card";
-  d["stall"] = stall;
-  d["uid"] = uid;
-  hub.sendJson(d);
-}
-
 // ------------------------------------------------------------------ node ----
 struct Node {
   bool used = false, hasStatus = false, offlineNotified = false;
@@ -230,102 +228,183 @@ static void sendTo(const Node &n, uint8_t type, const void *pl, uint16_t len) {
   send(BCAST, pkt, k);
 }
 
-static bool soapWaived(uint32_t now) {
-  if (soapRequired < 0.5f) return true;
-  bool anyStation = false, anyGood = false;
+static uint8_t gwFlags(uint32_t) { return hubOk && hub.connected() ? GW_HUB_ONLINE : 0; }
+
+// ---------------------------------------------- chu kỳ nhóm (cửa qua khu sạch) ----
+enum CycState : uint8_t { CY_IDLE, CY_ACTIVE, CY_RELEASED };
+enum : uint8_t { BLK_NONE, BLK_WAIT, BLK_BUSY, BLK_FAIL, BLK_SHORT };
+static const char *CY_NAME[] = {"cho", "dang_tam", "duoc_qua"};
+static const char *BLK_NAME[] = {"", "cho_het_gio", "o_dang_tam", "o_loi", "thieu_luot"};
+struct Cycle {
+  CycState state = CY_IDLE;
+  uint16_t in = 0, out = 0, passes = 0, fails = 0, late = 0, noC1 = 0, early = 0;   // early: qua cửa khu sạch khi chưa được mời
+  uint32_t pending = 0;          // bit n = ô n đang lỗi / bỏ dở (phải tắm lại tới khi đạt)
+  uint32_t startMs = 0, lastC1Ms = 0, timerMs = 0, releaseMs = 0, lastHoldMs = 0, outDoneMs = 0;
+  bool forced = false, nextSaid = false;
+  uint8_t alarmFor = BLK_NONE;   // lý do đã báo Hub (báo lại khi lý do đổi)
+  uint8_t block = BLK_NONE;
+} cyc[2];
+uint32_t redUntil = 0;
+static uint8_t cycOf(uint8_t group) { return su.doors > 1 && group == 2 ? 1 : 0; }
+
+static String stallList(uint32_t mask) {
+  String s;
+  for (uint8_t i = 1; i <= MAX_NODES; i++) if (mask & (1UL << i)) { if (s.length()) s += ","; s += String(i); }
+  return s;
+}
+
+static void cycStart(Cycle &c, uint32_t now) {
+  c = Cycle();
+  c.state = CY_ACTIVE;
+  c.startMs = c.timerMs = now;
+  c.block = BLK_WAIT;
+}
+
+// Kết thúc chu kỳ: ghi bản ghi lên Hub
+static void cycFinish(uint8_t k, uint32_t now, const char *why) {
+  Cycle &c = cyc[k];
+  if (c.state == CY_IDLE) return;
+  JsonDocument d;
+  d["kind"] = "group_cycle";
+  d["door"] = k + 1;
+  d["in"] = c.in;
+  d["out"] = c.out;
+  d["passes"] = c.passes;
+  d["fails"] = c.fails;
+  d["late"] = c.late;
+  if (c.noC1) d["no_c1"] = c.noC1;
+  if (c.early) d["early"] = c.early;
+  d["forced"] = c.forced;
+  d["released"] = c.releaseMs != 0;
+  d["wait_s"] = ((c.releaseMs ? c.releaseMs : now) - c.startMs) / 1000;
+  d["duration_s"] = (now - c.startMs) / 1000;
+  if (c.pending) d["stalls_fail"] = stallList(c.pending);
+  d["end"] = why;
+  hubQueue(d);
+  Serial.printf("[nhom %u] KET THUC chu ky (%s): vao %u, ra %u, dat %u, loi %u%s\n", k + 1, why, c.in, c.out, c.passes, c.fails,
+                c.forced ? ", CHO QUA CUONG BUC" : "");
+  c = Cycle();
+  pushNow = true;
+}
+
+static void cycRelease(uint8_t k, uint32_t now, bool forced) {
+  Cycle &c = cyc[k];
+  c.state = CY_RELEASED;
+  c.releaseMs = now;
+  c.forced = forced;
+  c.block = BLK_NONE;
+  Serial.printf("[nhom %u] MOI QUA KHU SACH%s: vao %u, dat %u\n", k + 1, forced ? " (cuong buc)" : "", c.in, c.passes);
+  audioSay(GS_GROUP_OPEN);
+  pushNow = true;
+}
+
+// Một người qua C1 (cửa lối vào zíc zắc) của nhóm k
+static void cycC1(uint8_t k, uint32_t now) {
+  Cycle &c = cyc[k];
+  if (c.state == CY_RELEASED) cycFinish(k, now, c.out >= c.in ? "ra_du" : "nhom_moi");
+  if (c.state == CY_IDLE) cycStart(c, now);
+  else if (c.in && now - c.lastC1Ms > sec2ms(grpGapS)) {
+    c.late++;
+    Serial.printf("[nhom %u] nguoi vao muon (cach nguoi truoc %lu s)\n", k + 1, (unsigned long)((now - c.lastC1Ms) / 1000));
+  }
+  c.in++;
+  c.lastC1Ms = c.timerMs = now;
+  c.block = BLK_WAIT;
+  c.alarmFor = BLK_NONE;
+  Serial.printf("[nhom %u] C1: %u nguoi, chua duoc qua khu sach, dem nguoc %.0f s\n", k + 1, c.in, grpCountdownS);
+  pushNow = true;
+}
+
+// Ô tắm của nhóm đang tắm dở (đang tắm hoặc đang KHÔNG ĐẠT)
+static bool groupBusy(uint8_t k, uint32_t now);
+
+static void cycLoop(uint32_t now) {
+  for (uint8_t k = 0; k < su.doors; k++) {
+    Cycle &c = cyc[k];
+    if (c.state == CY_ACTIVE) {
+      bool timeUp = now - c.timerMs >= sec2ms(grpCountdownS);
+      uint8_t b = !timeUp ? BLK_WAIT : c.pending ? BLK_FAIL : groupBusy(k, now) ? BLK_BUSY
+                : (grpNeedPass >= 0.5f && c.passes < c.in) ? BLK_SHORT : BLK_NONE;
+      if (b != c.block) { c.block = b; pushNow = true; }
+      if (b == BLK_NONE) { cycRelease(k, now, false); continue; }
+      if (b == BLK_FAIL || b == BLK_SHORT) {   // hết giờ mà còn ô lỗi / thiếu lượt đạt (ô đang tắm dở thì chỉ chờ)
+        redUntil = now + 1000;
+        bool fresh = c.alarmFor != b;
+        if (fresh) {
+          c.alarmFor = b;
+          JsonDocument d;
+          d["kind"] = "group_alarm";
+          d["door"] = k + 1;
+          d["reason"] = BLK_NAME[b];
+          d["in"] = c.in;
+          d["passes"] = c.passes;
+          if (c.pending) d["stalls"] = stallList(c.pending);
+          hubQueue(d);
+          Serial.printf("[nhom %u] HET GIO nhung chua cho qua: %s (vao %u, dat %u, o loi %s)\n", k + 1, BLK_NAME[b], c.in, c.passes,
+                        stallList(c.pending).c_str());
+        }
+        if (fresh || now - c.lastHoldMs > 30000) {
+          c.lastHoldMs = now;
+          audioSay(b == BLK_SHORT ? GS_GROUP_SHORT : GS_GROUP_HOLD);
+        }
+      }
+    } else if (c.state == CY_RELEASED) {
+      bool outDone = grpOutCount >= 0.5f && c.out >= c.in && c.in;
+      bool timeout = now - c.releaseMs >= sec2ms(grpReleaseS);
+      if ((outDone || timeout) && !c.nextSaid) {
+        c.nextSaid = true;
+        c.outDoneMs = now;
+        audioSay(GS_GROUP_NEXT);
+      }
+      if (c.outDoneMs && now - c.outDoneMs > 3000) cycFinish(k, now, outDone ? "ra_du" : "het_gio");
+    }
+  }
+}
+
+// ------------------------------------------------------------- sự kiện từ node ----
+static bool groupBusy(uint8_t k, uint32_t now) {
   for (auto &n : nodes)
-    if (n.used && n.role == ROLE_SOAP) {
-      anyStation = true;
-      if (n.online(now) && !(n.st.flags & F_LEVEL_LOW)) anyGood = true;
-    }
-  return !anyStation || !anyGood;   // chưa có trạm hoặc mọi trạm hết dung dịch/mất kết nối
-}
-
-static uint8_t gwFlags(uint32_t now) {
-  return (hubOk && hub.connected() ? GW_HUB_ONLINE : 0) | (!soapWaived(now) ? GW_SOAP_REQUIRED : 0);
-}
-
-// Xà phòng đã phun, theo thẻ
-struct SoapRec { char uid[21]; uint32_t ms; };
-static const int SOAP_MAX = 64;
-SoapRec soaps[SOAP_MAX];
-int soapN = 0;
-static void soapAdd(const char *uid, uint32_t ms) {
-  SoapRec &r = soaps[soapN++ % SOAP_MAX];
-  strlcpy(r.uid, uid, sizeof(r.uid));
-  r.ms = ms ? ms : 1;
-}
-static bool soapOk(const char *uid, uint32_t now, uint32_t *agoS = nullptr) {
-  for (int i = 0; i < SOAP_MAX && i < soapN; i++)
-    if (soaps[i].ms && !strcmp(soaps[i].uid, uid) && now - soaps[i].ms <= sec2ms(soapValidS)) {
-      if (agoS) *agoS = (now - soaps[i].ms) / 1000;
+    if (n.used && n.role == ROLE_STALL && cycOf(n.group) == k && n.online(now) && n.hasStatus && (n.st.state == 1 || n.st.state == 3))
       return true;
-    }
   return false;
 }
 
-// Lượt ĐẠT theo thẻ (để qua cửa khu sạch, mỗi lượt đạt mở cửa một lần)
-struct PassRec { char uid[21]; uint32_t ms; bool used; uint8_t group; };
-static const int PASS_MAX = 64;
-PassRec passes[PASS_MAX];
-int passN = 0;
-
-// ------------------------------------------------------------- sự kiện từ node ----
 static uint8_t onStallEvent(Node &n, const Evt &e, uint32_t now) {
   bool fresh = e.age_s <= STALE_ANNOUNCE_S;
-  uint32_t evMs = now - e.age_s * 1000UL;
+  Cycle &c = cyc[cycOf(n.group)];
+  uint32_t bit = 1UL << n.id;
   switch (e.kind) {
-    case EV_CARD: {
-      hubCard(n.id, e.uid);
-      uint32_t ago = 0;
-      bool ok = soapOk(e.uid, now, &ago), waived = soapWaived(now);
-      Serial.printf("[o%u] the %s: xa phong %s\n", n.id, e.uid, ok ? "DA PHUN" : waived ? "mien" : "CHUA PHUN");
-      if (ok || waived) { if (fresh) audioSay(GS_CARD_OK, n.id); return R_ACCEPT | (ok ? R_SOAP_OK : R_SOAP_WAIVED); }
-      if (fresh) audioSay(GS_NO_SOAP, n.id);
-      JsonDocument d;
-      d["kind"] = "soap_skip";
-      d["stall"] = n.id;
-      d["uid"] = e.uid;
-      d["ago_s"] = e.age_s;
-      hubQueue(d);
-      return 0;
-    }
     case EV_FAIL: {
-      Serial.printf("[o%u] KHONG DAT (the %s)\n", n.id, e.uid);
+      Serial.printf("[o%u] KHONG DAT\n", n.id);
       if (fresh) audioSay(GS_FAIL, n.id);
+      if (c.state == CY_ACTIVE) { c.fails++; c.pending |= bit; pushNow = true; }
       JsonDocument d;
       d["kind"] = "stall_fail";
       d["stall"] = n.id;
-      d["uid"] = e.uid;
       d["nopres_s"] = e.value_ds / 10.0f;
       d["ago_s"] = e.age_s;
       hubQueue(d);
       return 1;
     }
     case EV_PASS:
-      Serial.printf("[o%u] DAT (the %s, %.1f L)\n", n.id, e.uid, e.water_dl / 10.0f);
+      Serial.printf("[o%u] DAT (%.1f L)\n", n.id, e.water_dl / 10.0f);
       if (fresh) audioSay(GS_PASS, n.id);
-      if (e.uid[0]) {
-        PassRec &p = passes[passN++ % PASS_MAX];
-        strlcpy(p.uid, e.uid, sizeof(p.uid));
-        p.ms = evMs ? evMs : 1;
-        p.used = false;
-        p.group = n.group;
-      }
+      if (c.state == CY_ACTIVE) c.passes++;
+      if (c.pending & bit) Serial.printf("[o%u] da tam lai DAT => xoa loi\n", n.id);
+      c.pending &= ~bit;
+      pushNow = true;
       return 1;
     case EV_SESSION: {
       static const char *RES[] = {"chua_dat", "dat", "khong_dat", "chua_dat"};
-      static const char *SOAP[] = {nullptr, "ok", "none", "waived", "unknown"};
+      if (e.result != 1 && c.state == CY_ACTIVE) { c.pending |= bit; pushNow = true; }
       JsonDocument d;
       d["kind"] = "shower_session";
       d["stall"] = n.id;
-      d["uid"] = e.uid;
       d["result"] = RES[e.result <= 3 ? e.result : 0];
       d["water_l"] = e.water_dl / 10.0f;
       d["target_l"] = e.target_dl / 10.0f;
       d["fails"] = e.fails;
       d["duration_s"] = e.duration_s;
-      if (e.soap >= 1 && e.soap <= 4) d["soap"] = SOAP[e.soap];
       if (n.group > 1 || su.doors > 1) d["group"] = n.group;
       d["ago_s"] = e.age_s;
       hubQueue(d);
@@ -333,31 +412,18 @@ static uint8_t onStallEvent(Node &n, const Evt &e, uint32_t now) {
     }
     case EV_SAY:
       if (!fresh) return 1;
-      if (e.arg == SAY_CARD_NEED) audioSay(GS_CARD_NEED, n.id);
-      else if (e.arg == SAY_FAIL_REPEAT) audioSay(GS_FAIL, n.id);
+      if (e.arg == SAY_FAIL_REPEAT) audioSay(GS_FAIL, n.id);
       else if (e.arg == SAY_SOAP_LOW) audioSay(GS_SOAP_LOW);
       return 1;
-    case EV_SOAP_CARD:
-      hubCard(n.id, e.uid);
-      if (fresh) audioSay(GS_SOAP_READY);
+    case EV_C1:
+      Serial.printf("[lv%u] C1: 1 nguoi vao\n", n.id);
+      if (e.age_s <= 600) cycC1(cycOf(n.group), now);   // sự kiện quá cũ (mất liên lạc lâu) thì bỏ
       return 1;
-    case EV_SOAP_DONE: {
-      Serial.printf("[xp%u] the %s phun %.1f s => %s\n", n.id, e.uid, e.value_ds / 10.0f, e.result ? "DU" : "CHUA DU");
-      if (e.result && e.uid[0]) soapAdd(e.uid, evMs);
-      if (fresh) audioSay(e.result ? GS_SOAP_OK : GS_SOAP_SHORT);
-      if (e.arg == 1) return 1;   // trạm báo lại (thẻ vừa phun), không ghi thêm
-      JsonDocument d;
-      d["kind"] = "soap";
-      d["station"] = n.id;
-      d["uid"] = e.uid;
-      d["ok"] = e.result != 0;
-      d["sprayed_s"] = e.value_ds / 10.0f;
-      d["ago_s"] = e.age_s;
-      hubQueue(d);
+    case EV_C2:
+      Serial.printf("[lv%u] C2: nguoi di nguoc ra, da ngat bom\n", n.id);
       return 1;
-    }
     case EV_SOAP_LEVEL: {
-      Serial.printf("[xp%u] muc binh: %s\n", n.id, e.arg ? "SAP HET" : "binh thuong");
+      Serial.printf("[lv%u] muc binh: %s\n", n.id, e.arg ? "SAP HET" : "binh thuong");
       if (e.arg) n.st.flags |= F_LEVEL_LOW; else n.st.flags &= ~F_LEVEL_LOW;
       JsonDocument d;
       d["kind"] = "soap_low";
@@ -376,7 +442,7 @@ static void nodeLinkEvent(Node &n, bool online) {
   JsonDocument d;
   d["kind"] = "node_link";
   d["node"] = n.id;
-  d["role"] = n.role == ROLE_SOAP ? "xaphong" : "o";
+  d["role"] = n.role == ROLE_SOAP ? "loivao" : "o";
   d["online"] = online;
   hubQueue(d);
 }
@@ -403,7 +469,7 @@ static void handleRx(const Rx &r, uint32_t now) {
     n.hasStatus = false;
     Welcome w = {hl->rnd, n.nonce, sl::channel()};
     sendTo(n, M_WELCOME, &w, sizeof(w));
-    Serial.printf("[node] %s so %u (nhom %u, fw %s) %s ket noi\n", n.role == ROLE_SOAP ? "tram xa phong" : "o tam", n.id,
+    Serial.printf("[node] %s so %u (nhom %u, fw %s) %s ket noi\n", n.role == ROLE_SOAP ? "loi vao" : "o tam", n.id,
                   n.group, n.fw, macStr(r.mac).c_str());
     if (n.offlineNotified) { n.offlineNotified = false; nodeLinkEvent(n, true); }
     if (isNew) pushNow = true;
@@ -426,7 +492,35 @@ static void handleRx(const Rx &r, uint32_t now) {
   if (h->type == M_STATUS) {
     const Status *s = payload<Status>(h);
     if (!s) return;
-    bool changed = !n.hasStatus || s->state != n.st.state || s->flags != n.st.flags || strcmp(s->uid, n.st.uid);
+    bool changed = !n.hasStatus || s->state != n.st.state || s->flags != n.st.flags || s->count != n.st.count;
+    if (n.role == ROLE_STALL && n.hasStatus && s->state == 1 && n.st.state != 1) {   // ô bắt đầu tắm (hoặc tắm lại)
+      uint8_t k = cycOf(n.group);
+      Cycle &c = cyc[k];
+      if (c.state == CY_IDLE) {   // có người tắm mà C1 không đếm: mở chu kỳ (số vào = 0) để vẫn giữ cửa tới khi đạt
+        cycStart(c, now);
+        c.noC1++;
+        Serial.printf("[nhom %u] o %u bat dau tam khi chua co ai qua C1 => mo chu ky\n", k + 1, n.id);
+      } else if (c.state == CY_ACTIVE && (c.pending & (1UL << n.id))) {
+        c.timerMs = now;   // ô lỗi tắm lại: đếm ngược tính lại từ lúc này
+        Serial.printf("[nhom %u] o %u tam lai => dem nguoc tinh lai\n", k + 1, n.id);
+      }
+    }
+    if (n.role == ROLE_STALL) {   // lỗi cảm biến của ô: báo Hub khi bật/tắt
+      uint8_t was = n.hasStatus ? n.st.flags : 0;
+      static const uint8_t FB[2] = {F_FLOW_ERR, F_RADAR_ERR};
+      static const char *FN[2] = {"flow", "radar"};
+      for (int i = 0; i < 2; i++) {
+        bool on = s->flags & FB[i];
+        if (on == ((was & FB[i]) != 0)) continue;
+        Serial.printf("[o %u] %s %s\n", n.id, i ? "radar" : "cam bien luu luong", on ? "LOI" : "het loi");
+        JsonDocument d;
+        d["kind"] = "sensor_fault";
+        d["stall"] = n.id;
+        d["sensor"] = FN[i];
+        d["on"] = on;
+        hubQueue(d);
+      }
+    }
     n.st = *s;
     n.hasStatus = true;
     if (changed) pushNow = true;
@@ -533,146 +627,88 @@ static void nodesLoop(uint32_t now) {
   }
 }
 
-// ------------------------------------------------------------- cửa khu sạch ----
+// ------------------------------------------- cửa qua khu sạch (chỉ thông báo) ----
+// Không có khóa: mỗi cửa chỉ có cảm biến đếm người qua (tùy chọn) + đèn xanh/đỏ chung (tùy chọn).
 struct Door {
-  uint8_t no = 1;
-  MFRC522 *rfid = nullptr;
-  bool hasReader = false, reedOpen = false, reedSeenClosed = false, alarmSent = false, btnPrev = false;
-  uint8_t mode = 0;                  // 0 tự động, 1 luôn mở, 2 khóa (chỉ nút bên trong mở được)
-  uint32_t openUntil = 0, openSinceMs = 0, lastAjarSayMs = 0, lastTapMs = 0, reedChangedMs = 0;
-  bool reedRaw = false;
-  String lastUid;
+  bool outRaw = false, outState = false;
+  uint32_t outChangedMs = 0, outLastMs = 0, earlySayMs = 0;
 } doors[2];
-uint32_t redUntil = 0, beepUntil = 0, beepPattern = 0;
-static const char *DOOR_MODE[] = {"auto", "open", "locked"};
 
-static void beep(uint32_t ms) { beepUntil = millis() + ms; }
-
-static void doorUnlock(Door &d, float sec) {
-  d.openUntil = millis() + sec2ms(sec);
-  if (!d.openUntil) d.openUntil = 1;
+// Một người qua cửa khu sạch (cảm biến đếm hoặc giả lập)
+static void doorOut(uint8_t k, uint32_t now) {
+  Cycle &c = cyc[k];
+  if (c.state == CY_RELEASED) {
+    c.out++;
+    Serial.printf("[cua %u] 1 nguoi qua khu sach (%u/%u)\n", k + 1, c.out, c.in);
+    pushNow = true;
+    return;
+  }
+  if (c.state == CY_IDLE) { Serial.printf("[cua %u] cam bien dem: co nguoi qua nhung khong co chu ky\n", k + 1); return; }
+  // đang tắm, chưa được mời mà đã qua khu sạch
+  c.early++;
+  redUntil = now + 3000;
+  Serial.printf("[cua %u] CANH BAO: co nguoi qua khu sach khi CHUA duoc qua (lan %u)\n", k + 1, c.early);
+  if (!doors[k].earlySayMs || now - doors[k].earlySayMs > 5000) { doors[k].earlySayMs = now; audioSay(GS_GROUP_EARLY); }
+  JsonDocument d;
+  d["kind"] = "group_early";
+  d["door"] = k + 1;
+  d["in"] = c.in;
+  d["passes"] = c.passes;
+  d["reason"] = BLK_NAME[c.block];
+  if (c.pending) d["stalls"] = stallList(c.pending);
+  hubQueue(d);
   pushNow = true;
 }
 
-static bool doorTap(Door &d, const String &uid, String &reason, bool simulated) {
-  uint32_t now = millis();
-  hubCard(0, uid.c_str());
-  PassRec *best = nullptr;
-  bool usedOnly = false, otherGroup = false;
-  for (int i = 0; i < PASS_MAX && i < passN; i++) {
-    PassRec &p = passes[i];
-    if (strcmp(p.uid, uid.c_str()) || now - p.ms > sec2ms(doorValidS)) continue;
-    if (su.doors > 1 && p.group != d.no) { otherGroup = true; continue; }
-    if (p.used) { usedOnly = true; continue; }
-    if (!best || p.ms > best->ms) best = &p;
-  }
-  bool ok = best && d.mode != 2;
-  if (d.mode == 2) reason = "Cửa đang ở chế độ khóa";
-  else if (!best) reason = usedOnly ? "Lượt tắm đạt đã được dùng để qua cửa"
-                         : otherGroup ? "Lượt tắm đạt thuộc khu bên kia"
-                         : "Chưa có lượt tắm đạt trong " + String((int)(doorValidS / 60)) + " phút gần nhất";
-  if (ok) { best->used = true; doorUnlock(d, doorOpenS); beep(120); }
-  else { redUntil = now + 1500; beepPattern = now; }
-  Serial.printf("[cua %u] the %s: %s%s\n", d.no, uid.c_str(), ok ? "MO CUA" : "TU CHOI - ", ok ? "" : reason.c_str());
-  audioSay(ok ? GS_DOOR_OK : GS_DOOR_DENY);
-  JsonDocument j;
-  j["kind"] = "door";
-  j["door"] = d.no == 1 ? "sach" : "sach2";
-  j["uid"] = uid;
-  j["allowed"] = ok;
-  if (!ok) j["reason"] = reason;
-  if (simulated) j["sim"] = true;
-  hubQueue(j);
-  return ok;
-}
-
 static void doorsBegin() {
-  pinMode(PIN_BUZZER, OUTPUT);
   pinMode(PIN_LED_GREEN, OUTPUT);
   pinMode(PIN_LED_RED, OUTPUT);
-  for (uint8_t i = 0; i < 2; i++) { pinMode(DOOR_PINS[i].ss, OUTPUT); digitalWrite(DOOR_PINS[i].ss, HIGH); }
-  SPI.begin(DOOR_SPI_SCK, DOOR_SPI_MISO, DOOR_SPI_MOSI, -1);
-  pinMode(DOOR_SPI_MISO, INPUT_PULLUP);   // không có đầu đọc => đọc ra 0xFF
   for (uint8_t i = 0; i < su.doors; i++) {
-    Door &d = doors[i];
-    d.no = i + 1;
-    d.mode = prefs.getUChar(i ? "door2mode" : "door1mode", 0);
-    if (d.mode > 2) d.mode = 0;
-    const DoorPins &p = DOOR_PINS[i];
-    pinMode(p.relay, OUTPUT);
-    digitalWrite(p.relay, su.relayHigh ? LOW : HIGH);
-    pinMode(p.reed, INPUT_PULLUP);
-    pinMode(p.button, INPUT_PULLUP);
-    d.rfid = new MFRC522(p.ss, DOOR_RC_RST);
-    d.rfid->PCD_Init();
-    byte v = d.rfid->PCD_ReadRegister(MFRC522::VersionReg);
-    d.hasReader = v != 0x00 && v != 0xFF;
-    Serial.printf("[cua %u] RC522 SS GPIO%u: %s (0x%02X), relay GPIO%u, reed GPIO%u, nut GPIO%u, che do %s\n", d.no, p.ss,
-                  d.hasReader ? "OK" : "KHONG THAY", v, p.relay, p.reed, p.button, DOOR_MODE[d.mode]);
+    pinMode(OUT_PINS[i], INPUT_PULLUP);
+    Serial.printf("[cua %u] cua qua khu sach: chi thong bao loa, dem nguoi qua GPIO%u\n", i + 1, OUT_PINS[i]);
   }
 }
 
 static void doorsLoop(uint32_t now) {
-  static uint32_t lastPoll = 0;
-  static uint8_t pollIdx = 0;
-  bool anyOpen = false;
+  bool anyGo = false;
   for (uint8_t i = 0; i < su.doors; i++) {
     Door &d = doors[i];
-    const DoorPins &p = DOOR_PINS[i];
-    // nút mở bên trong (thoát ra): luôn mở được
-    bool btn = digitalRead(p.button) == LOW;
-    if (btn && !d.btnPrev) { Serial.printf("[cua %u] nut ben trong\n", d.no); doorUnlock(d, doorOpenS); }
-    d.btnPrev = btn;
-    bool unlocked = d.mode == 1 || (d.openUntil && (int32_t)(d.openUntil - now) > 0);
-    if (d.openUntil && !unlocked) { d.openUntil = 0; pushNow = true; }
-    digitalWrite(p.relay, unlocked == su.relayHigh ? HIGH : LOW);
-    anyOpen |= unlocked;
-    // công tắc cửa (reed): chạm GND = cửa đóng. Chỉ báo động khi đã từng thấy cửa đóng (có lắp reed).
-    bool raw = digitalRead(p.reed) == HIGH;
-    if (raw != d.reedRaw) { d.reedRaw = raw; d.reedChangedMs = now; }
-    if (raw != d.reedOpen && now - d.reedChangedMs > 80) {
-      d.reedOpen = raw;
-      pushNow = true;
-      if (!raw) { d.reedSeenClosed = true; d.alarmSent = false; }
-      else d.openSinceMs = now;
-    }
-    if (d.reedOpen && d.reedSeenClosed && doorAlarmS > 0 && d.mode != 1 && now - d.openSinceMs > sec2ms(doorAlarmS)) {
-      if ((now / 500) % 4 == 0) beep(150);
-      if (now - d.lastAjarSayMs > 20000) { d.lastAjarSayMs = now; audioSay(GS_DOOR_AJAR); }
-      if (!d.alarmSent) {
-        d.alarmSent = true;
-        JsonDocument j;
-        j["kind"] = "door_alarm";
-        j["door"] = d.no == 1 ? "sach" : "sach2";
-        j["open_s"] = (now - d.openSinceMs) / 1000;
-        hubQueue(j);
-        Serial.printf("[cua %u] CANH BAO cua mo qua lau\n", d.no);
-      }
+    anyGo |= cyc[i].state == CY_RELEASED;
+    // cảm biến đếm người qua cửa khu sạch: chạm GND = có người
+    bool o = digitalRead(OUT_PINS[i]) == LOW;
+    if (o != d.outRaw) { d.outRaw = o; d.outChangedMs = now; }
+    if (o != d.outState && now - d.outChangedMs >= OUT_DEBOUNCE_MS) {
+      d.outState = o;
+      if (o && grpOutCount >= 0.5f && now - d.outLastMs >= OUT_MIN_GAP_MS) { d.outLastMs = now; doorOut(i, now); }
     }
   }
-  // quét đầu đọc lần lượt
-  if (now - lastPoll >= 60) {
-    lastPoll = now;
-    pollIdx = (pollIdx + 1) % su.doors;
-    Door &d = doors[pollIdx];
-    if (d.hasReader && d.rfid->PICC_IsNewCardPresent() && d.rfid->PICC_ReadCardSerial()) {
-      String uid;
-      for (byte i = 0; i < d.rfid->uid.size; i++) { char h[3]; snprintf(h, sizeof(h), "%02X", d.rfid->uid.uidByte[i]); uid += h; }
-      d.rfid->PICC_HaltA();
-      if (!(uid == d.lastUid && now - d.lastTapMs < 2000)) {
-        d.lastUid = uid;
-        d.lastTapMs = now;
-        String why;
-        doorTap(d, uid, why, false);
-      }
-    }
+  // đèn: xanh = đang mời qua khu sạch; đỏ = chưa được qua (ô lỗi / thiếu lượt đạt / có người qua sớm)
+  digitalWrite(PIN_LED_GREEN, anyGo);
+  digitalWrite(PIN_LED_RED, redUntil && (int32_t)(redUntil - now) > 0);
+}
+
+// C2 bật/tắt theo khung giờ (giờ địa phương = UTC + utc_offset_h)
+static bool inWindow(int nowMin, float from, float to) {
+  int f = (int)from / 100 * 60 + (int)from % 100, t = (int)to / 100 * 60 + (int)to % 100;
+  if (f == t) return false;
+  return f < t ? (nowMin >= f && nowMin < t) : (nowMin >= f || nowMin < t);
+}
+static void c2Loop(uint32_t now) {
+  static uint32_t last = 0;
+  if (last && now - last < 5000) return;
+  last = now;
+  bool on = c2Enabled >= 0.5f;
+  if (on && timeSynced()) {
+    long t = (long)time(nullptr) + (long)(utcOffsetH * 3600);
+    int m = (int)((t % 86400 + 86400) % 86400 / 60);
+    if (inWindow(m, c2Off1From, c2Off1To) || inWindow(m, c2Off2From, c2Off2To)) on = false;
   }
-  // LED + còi
-  digitalWrite(PIN_LED_GREEN, anyOpen);
-  bool red = redUntil && (int32_t)(redUntil - now) > 0;
-  digitalWrite(PIN_LED_RED, red);
-  bool denyBeep = red && beepPattern && now - beepPattern < 700 && ((now - beepPattern) / 150) % 2 == 0;
-  digitalWrite(PIN_BUZZER, denyBeep || (beepUntil && (int32_t)(beepUntil - now) > 0));
+  if (on != c2OnNow) {
+    c2OnNow = on;
+    cfgVer = cfgVer == 255 ? 1 : cfgVer + 1;   // node nhận Cfg mới ở lần gửi trạng thái kế tiếp
+    Serial.printf("[c2] %s\n", on ? "BAT" : "TAT (khung gio vao ca)");
+    pushNow = true;
+  }
 }
 
 // --------------------------------------------------------- OLED + telemetry ----
@@ -699,21 +735,19 @@ static void updateOled(uint32_t now) {
     line[k] = 0;
     oled.text(0, 8 + row * 8, line);
   }
-  // dòng cuối: xà phòng + cửa
-  String s = "XP:";
-  bool anyStation = false;
-  for (auto &n : nodes)
-    if (n.used && n.role == ROLE_SOAP) {
-      anyStation = true;
-      s += !n.online(now) ? "?" : (n.st.flags & F_LEVEL_LOW) ? "HET" : (n.st.flags & F_PUMPING) ? "PHUN" : "OK";
-      break;
-    }
-  if (!anyStation) s += "-";
-  if (soapWaived(now) && soapRequired >= 0.5f) s += "*";
+  // dòng cuối: chu kỳ nhóm từng cửa: vào/đạt, thời gian còn lại hoặc lý do giữ cửa
+  String s;
   for (uint8_t i = 0; i < su.doors; i++) {
-    Door &d = doors[i];
-    bool unl = d.mode == 1 || d.openUntil;
-    s += " C" + String(d.no) + (d.mode == 2 ? ":KHOA" : unl ? ":MO" : d.reedOpen ? ":HO" : ":DONG");
+    Cycle &c = cyc[i];
+    if (i) s += " ";
+    s += "T" + String(i + 1) + ":";
+    if (c.state == CY_IDLE) s += "cho";
+    else if (c.state == CY_RELEASED) s += "QUA " + String(c.out) + "/" + String(c.in);
+    else {
+      s += String(c.passes) + "/" + String(c.in);
+      if (c.block == BLK_WAIT) { uint32_t left = (sec2ms(grpCountdownS) - (now - c.timerMs)) / 1000; s += " " + String(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + String(left % 60); }
+      else s += c.block == BLK_FAIL ? " LOI" : c.block == BLK_SHORT ? " THIEU" : " ~";
+    }
   }
   oled.text(0, 24, s.c_str());
   oled.show();
@@ -724,12 +758,12 @@ static void addTelemetry(JsonObject t) {
   t["room"] = su.room;
   t["target_l"] = r1(targetL);
   t["queued_events"] = hubQueued();
-  t["soap_waived"] = soapWaived(now);
+  t["c2_on"] = c2OnNow;
   JsonObject c = t["cfg"].to<JsonObject>();
   for (auto &it : CFG_ITEMS) c[it.key] = r1(*it.var);
   c["doors"] = su.doors;
   static const char *ST[] = {"cho", "dang_tam", "dat", "khong_dat"};
-  static const char *SP[] = {"cho", "cho_nguoi", "dang_phun"};
+  static const char *SP[] = {"cho", "dang_phun"};
   for (auto &n : nodes) {
     if (!n.used) continue;
     bool on = n.online(now);
@@ -739,34 +773,50 @@ static void addTelemetry(JsonObject t) {
       t[px + "state"] = on && n.hasStatus && n.st.state < 4 ? ST[n.st.state] : "mat_ket_noi";
       t[px + "present"] = (n.st.flags & F_PRESENT) != 0;
       t[px + "flowing"] = (n.st.flags & F_FLOWING) != 0;
+      t[px + "flow_err"] = (n.st.flags & F_FLOW_ERR) != 0;
+      t[px + "radar_err"] = (n.st.flags & F_RADAR_ERR) != 0;
       t[px + "water_l"] = n.st.water_dl / 10.0f;
       t[px + "flow_lpm"] = n.st.flow_clpm / 100.0f;
       t[px + "fails"] = n.st.fails;
       t[px + "passes"] = n.st.count;
-      t[px + "card"] = n.st.uid;
-      t[px + "soap"] = (n.st.flags & F_SOAP_OK) != 0;
       t[px + "group"] = n.group;
+      t[px + "pending"] = (cyc[cycOf(n.group)].pending & (1UL << n.id)) != 0;
       t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
       t[px + "ppl"] = n.st.ppl_x10 / 10.0f;
       addRadarTele(t, px, n.st);
     } else {
       String px = "xp" + String(n.id) + "_";
       t[px + "online"] = on;
-      t[px + "state"] = on && n.hasStatus && n.st.state < 3 ? SP[n.st.state] : "mat_ket_noi";
+      t[px + "state"] = on && n.hasStatus && n.st.state < 2 ? SP[n.st.state] : "mat_ket_noi";
       t[px + "level_low"] = (n.st.flags & F_LEVEL_LOW) != 0;
-      t[px + "sprays"] = n.st.count;
+      t[px + "people"] = n.st.count;
+      t[px + "c2"] = (n.st.flags & F_C2) != 0;
+      t[px + "c2_count"] = n.st.fails;
+      t[px + "c1"] = (n.st.flags & F_PRESENT) != 0;
+      t[px + "pump"] = (n.st.flags & F_PUMPING) != 0;
+      t[px + "pump_left_s"] = n.st.water_dl / 10;
+      t[px + "walking"] = n.st.flow_clpm;
+      t[px + "out"] = n.st.nopres_ds;
+      t[px + "group"] = n.group;
       t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
       t[px + "level_gnd_low"] = (n.st.setupFlags & SF_LEVEL_GND_LOW) != 0;
       addRadarTele(t, px, n.st);
     }
   }
   for (uint8_t i = 0; i < su.doors; i++) {
-    Door &d = doors[i];
-    String px = "d" + String(d.no) + "_";
-    t[px + "mode"] = DOOR_MODE[d.mode];
-    t[px + "unlocked"] = d.mode == 1 || d.openUntil != 0;
-    t[px + "open"] = d.reedOpen;
-    t[px + "reader"] = d.hasReader;
+    String px = "d" + String(i + 1) + "_";
+    Cycle &c = cyc[i];
+    t[px + "grp_state"] = CY_NAME[c.state];
+    t[px + "grp_in"] = c.in;
+    t[px + "grp_out"] = c.out;
+    t[px + "grp_pass"] = c.passes;
+    t[px + "grp_fail"] = c.fails;
+    t[px + "grp_late"] = c.late;
+    t[px + "grp_early"] = c.early;
+    uint32_t cd = sec2ms(grpCountdownS), el = now - c.timerMs;
+    t[px + "grp_left_s"] = c.state == CY_ACTIVE && el < cd ? (cd - el + 999) / 1000 : 0;
+    t[px + "grp_block"] = c.state == CY_ACTIVE ? BLK_NAME[c.block] : "";
+    t[px + "grp_pending"] = stallList(c.pending);
   }
 }
 
@@ -776,6 +826,7 @@ static bool applyConfig(JsonObject p, String &msg) {
     if (p[it.key].isNull()) continue;
     float v = p[it.key] | -1.0f;
     if (v < it.lo || v > it.hi) { msg = String(it.key) + ": " + String(it.lo, 1) + "-" + String(it.hi, 0); return false; }
+    if (it.hhmm && ((int)v % 100 > 59 || v != (int)v)) { msg = String(it.key) + ": gio phut dang HHMM"; return false; }
   }
   bool nodeChanged = false;
   for (auto &it : CFG_ITEMS) {
@@ -786,6 +837,7 @@ static bool applyConfig(JsonObject p, String &msg) {
     prefs.putFloat(it.pref, v);
   }
   if (nodeChanged) { cfgVer = cfgVer == 255 ? 1 : cfgVer + 1; prefs.putUChar("cfgver", cfgVer); }
+  c2Loop(0);   // khung giờ C2 có thể vừa đổi
   audioSetVolume((uint8_t)volumePct);
   pushNow = true;
   return true;
@@ -802,24 +854,25 @@ static bool onCommand(const String &cmd, JsonObject p, String &msg) {
   if (cmd == "node_setup") return nodeSetup(p, msg);
   if (cmd == "soap_prime") { sendCmd(ROLE_SOAP, p["station"] | 0, CMD_PRIME, p["s"] | 5); return true; }
   int dn = p["door"] | 1;
-  if (dn < 1 || dn > su.doors) { if (cmd.startsWith("door") || cmd == "shower_door") { msg = "khong co cua " + String(dn); return false; } }
-  Door &d = doors[constrain(dn, 1, 2) - 1];
-  if (cmd == "shower_door") {
-    String uid = p["uid"] | "";
-    uid.toUpperCase();
-    if (uid.length() < 4 || uid.length() > 20) { msg = "uid khong hop le"; return false; }
-    String why;
-    msg = doorTap(d, uid, why, true) ? "Mo cua" : "Tu choi: " + why;
+  if (dn < 1 || dn > su.doors) { if (cmd.startsWith("door") || cmd.startsWith("group")) { msg = "khong co cua " + String(dn); return false; } }
+  uint8_t k = constrain(dn, 1, 2) - 1;
+  uint32_t now = millis();
+  if (cmd == "group_release") {   // người quản lý cho qua cưỡng bức (Hub ghi nhật ký người bấm)
+    if (cyc[k].state == CY_ACTIVE) cycRelease(k, now, true);
+    else { msg = cyc[k].state == CY_IDLE ? "khong co chu ky" : "nhom da duoc qua"; return false; }
     return true;
   }
-  if (cmd == "door_open") { doorUnlock(d, doorOpenS); return true; }
-  if (cmd == "door_mode") {
-    String m = p["mode"] | "";
-    int v = m == "auto" ? 0 : m == "open" ? 1 : m == "locked" ? 2 : -1;
-    if (v < 0) { msg = "mode: auto|open|locked"; return false; }
-    d.mode = v;
-    prefs.putUChar(dn == 1 ? "door1mode" : "door2mode", v);
+  if (cmd == "group_clear") {     // xóa lỗi ô (vd cảm biến ô hỏng); stall 0 = mọi ô
+    int st = p["stall"] | 0;
+    if (st < 0 || st > MAX_NODES) { msg = "o 0-30"; return false; }
+    cyc[k].pending &= st ? ~(1UL << st) : 0;
     pushNow = true;
+    return true;
+  }
+  if (cmd == "group_reset") { cycFinish(k, now, "huy"); return true; }
+  if (cmd == "group_sim") {       // giả lập cảm biến khi thử: c1 = 1 người qua C1, out = 1 người ra T1
+    String w = p["sensor"] | "";
+    if (w == "c1") cycC1(k, now); else if (w == "out") doorOut(k, now); else { msg = "sensor: c1|out"; return false; }
     return true;
   }
   if (cmd == "rgb") { hubLed(hub.cfg, p["r"] | 0, p["g"] | 0, p["b"] | 0); return true; }
@@ -837,13 +890,18 @@ static void printStatus() {
   Serial.printf("S3 phong %u, kenh %u, %u cua, khoa %s, fw %s | hub %s | cho gui %u\n", su.room, sl::channel(), su.doors,
                 defaultKey ? "MAC DINH (hay doi!)" : "da dat", FW_VERSION,
                 !hubOk ? "chua cau hinh" : hub.connected() ? "online" : "offline", (unsigned)hubQueued());
-  Serial.printf("  muc %.1f L, khong nguoi %.1f s, ket thuc %.0f s | xa phong %s (%s), hieu luc %.0f s, phun %.0f/%.0f s | cua: hieu luc %.0f s, mo %.0f s, canh bao %.0f s\n",
-                targetL, nopresS, sessionEndS, soapRequired >= 0.5f ? "BAT BUOC" : "khong", soapWaived(now) ? "dang mien" : "kiem tra",
-                soapValidS, soapMinS, sprayS, doorValidS, doorOpenS, doorAlarmS);
+  Serial.printf("  muc %.1f L, khong nguoi %.1f s, ket thuc %.0f s | bom %.0f s, zic zac %.0f s | dem nguoc %.0f s, cach %.0f s, can du luot %d, dem ra %d, mo toi da %.0f s | C2 %s\n",
+                targetL, nopresS, sessionEndS, sprayS, walkS, grpCountdownS, grpGapS, grpNeedPass >= 0.5f, grpOutCount >= 0.5f,
+                grpReleaseS, c2OnNow ? "BAT" : "TAT");
+  for (uint8_t i = 0; i < su.doors; i++) {
+    Cycle &c = cyc[i];
+    Serial.printf("  nhom/cua %u: %s, vao %u, ra %u, dat %u, loi %u, o loi [%s]%s%s\n", i + 1, CY_NAME[c.state], c.in, c.out, c.passes,
+                  c.fails, stallList(c.pending).c_str(), c.state == CY_ACTIVE ? ", " : "", c.state == CY_ACTIVE ? BLK_NAME[c.block] : "");
+  }
   for (auto &n : nodes) {
     if (!n.used) continue;
-    Serial.printf("  %s%-2u %s nhom %u %-6s the=%s nuoc %.1f L, fw %s, %s\n", n.role == ROLE_SOAP ? "xp" : "o ", n.id,
-                  macStr(n.mac).c_str(), n.group, n.online(now) ? "online" : "OFF", n.st.uid[0] ? n.st.uid : "-",
+    Serial.printf("  %s%-2u %s nhom %u %-6s nuoc %.1f L, fw %s, %s\n", n.role == ROLE_SOAP ? "lv" : "o ", n.id,
+                  macStr(n.mac).c_str(), n.group, n.online(now) ? "online" : "OFF",
                   n.st.water_dl / 10.0f, n.fw, n.role == ROLE_SOAP ? ((n.st.flags & F_LEVEL_LOW) ? "BINH SAP HET" : "binh ok") : "");
   }
 }
@@ -866,27 +924,21 @@ static void handleSerial() {
     } else if (cmd == "phong" && arg.toInt() >= 1 && arg.toInt() <= 255) { prefs.putUChar("room", arg.toInt()); restart = true; }
     else if (cmd == "kenh" && arg.toInt() >= 1 && arg.toInt() <= 13) { prefs.putUChar("ch", arg.toInt()); restart = true; }
     else if (cmd == "socua" && (arg == "1" || arg == "2")) { prefs.putUChar("doors", arg.toInt()); restart = true; }
-    else if (cmd == "rele" && (arg == "1" || arg == "0")) { prefs.putBool("relayHigh", arg == "1"); restart = true; }
     else if (cmd == "khoidong") restart = true;
-    else if (cmd == "cua") {
-      int s2 = arg.indexOf(' ');
-      String uid = s2 > 0 ? arg.substring(0, s2) : arg;
-      int dn = s2 > 0 ? arg.substring(s2 + 1).toInt() : 1;
-      uid.toUpperCase();
-      String why;
-      if (uid.length() >= 4 && uid.length() <= 20 && dn >= 1 && dn <= su.doors) doorTap(doors[dn - 1], uid, why, true);
-      else Serial.println("Dung: cua <uid> [1|2]");
-    } else if (cmd == "xp") {
-      arg.toUpperCase();
-      if (arg.length() >= 4 && arg.length() <= 20) { soapAdd(arg.c_str(), millis()); Serial.printf("Da ghi the %s da phun xa phong\n", arg.c_str()); }
+    else if (cmd == "c1" || cmd == "ra" || cmd == "moc") {
+      int dn = arg.length() ? arg.toInt() : 1;
+      if (dn < 1 || dn > su.doors) Serial.println("Cua 1|2");
+      else if (cmd == "c1") cycC1(dn - 1, millis());
+      else if (cmd == "ra") doorOut(dn - 1, millis());
+      else if (cyc[dn - 1].state == CY_ACTIVE) cycRelease(dn - 1, millis(), true);
     } else if (cmd == "play") {
       int s2 = arg.indexOf(' ');
       int snd = (s2 > 0 ? arg.substring(0, s2) : arg).toInt();
       int stall = s2 > 0 ? arg.substring(s2 + 1).toInt() : 0;
       if (snd >= 0 && snd < GS_COUNT) audioSay((GwSound)snd, stall);
     } else if (cmd != "status" && cmd != "nodes") {
-      Serial.println("Lenh: status | khoa <chuoi> | phong <n> | kenh <1-13> | socua 1|2 | rele 1|0 | cua <uid> [1|2]"
-                     " | xp <uid> | play <0-11> [o] | khoidong");
+      Serial.println("Lenh: status | khoa <chuoi> | phong <n> | kenh <1-13> | socua 1|2"
+                     " | c1 [1|2] | ra [1|2] | moc [1|2] | play <0-7> [o] | khoidong");
     }
     if (restart) { Serial.println("Da luu, khoi dong lai..."); delay(300); ESP.restart(); }
     printStatus();
@@ -926,7 +978,6 @@ void setup() {
   su.doors = prefs.getUChar("doors", 1) == 2 ? 2 : 1;
   su.key = prefs.getString("key", su.key);
   defaultKey = !prefs.isKey("key");
-  su.relayHigh = prefs.getBool("relayHigh", RELAY_ACTIVE_HIGH_DEFAULT);
   for (auto &it : CFG_ITEMS) *it.var = prefs.getFloat(it.pref, *it.var);
   cfgVer = prefs.getUChar("cfgver", 1);
   deriveKey(su.key.c_str(), key);
@@ -961,6 +1012,8 @@ void loop() {
   handleSerial();
   nodesLoop(now);
   doorsLoop(now);
+  cycLoop(now);
+  c2Loop(now);
   updateOled(now);
   updateLed(now);
   if (hubOk) {

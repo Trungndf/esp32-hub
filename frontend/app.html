@@ -156,7 +156,7 @@
     <!-- Thông báo -->
     <section id="pgNoti" hidden>
       <div class="seg" id="notiKind">
-        <button data-k="" class="on">Tất cả</button><button data-k="stall_fail">Không đạt</button><button data-k="session">Lượt tắm</button><button data-k="door">Khu sạch</button><button data-k="soap">Xà phòng</button><button data-k="device">Thiết bị</button>
+        <button data-k="" class="on">Tất cả</button><button data-k="stall_fail">Không đạt</button><button data-k="session">Lượt tắm</button><button data-k="door">Khu sạch</button><button data-k="soap">Dung dịch</button><button data-k="device">Thiết bị</button>
       </div>
       <div class="card" id="notiList"></div>
       <button class="btn sec" id="notiMore" style="width:100%" hidden>Xem thêm</button>
@@ -182,8 +182,8 @@
         <label class="sw"><input type="checkbox" data-kind="stall_fail"> <span><b>Ô tắm không đạt</b><br><span class="muted">Xả nước khi không có người trong ô</span></span></label>
         <label class="sw"><input type="checkbox" data-kind="session"> <span><b>Lượt tắm hoàn thành</b><br><span class="muted">Kết thúc lượt: đạt / không đạt / chưa đủ nước</span></span></label>
         <label class="sw"><input type="checkbox" data-kind="door"> <span><b>Quẹt thẻ vào khu sạch</b><br><span class="muted">Được mở cửa, bị từ chối, cửa mở quá lâu</span></span></label>
-        <label class="sw"><input type="checkbox" data-kind="soap"> <span><b>Xà phòng</b><br><span class="muted">Vào ô khi chưa phun xà phòng, trạm sắp hết dung dịch</span></span></label>
-        <label class="sw"><input type="checkbox" data-kind="device"> <span><b>Thiết bị mất kết nối</b><br><span class="muted">Ô tắm hoặc trạm xà phòng không liên lạc được với bộ trung tâm</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="soap"> <span><b>Xà phòng</b><br><span class="muted">Bình dung dịch phun ở lối vào (hoặc trạm xà phòng) sắp hết</span></span></label>
+        <label class="sw"><input type="checkbox" data-kind="device"> <span><b>Thiết bị mất kết nối</b><br><span class="muted">Ô tắm hoặc lối vào không liên lạc được với bộ trung tâm</span></span></label>
         <div class="muted" style="margin-top:6px">Chỉ nhận thông báo của các site bạn được phân quyền.</div>
       </div>
       <div class="card">
@@ -289,16 +289,21 @@ function stallsOf(d) {
   return out.sort((a, b) => a - b).map(n => {
     const g = k => t['o' + n + '_' + k];
     const l = g('water_l');
-    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: l ?? g('water_s'), unit: l != null ? ' L' : ' s', card: g('card'), soap: g('soap') };
+    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: l ?? g('water_s'), unit: l != null ? ' L' : ' s', card: g('card'), soap: g('soap'),
+      err: [g('flow_err') && 'lỗi lưu lượng', g('radar_err') && 'lỗi radar'].filter(Boolean).join(', ') };
   });
 }
-// Trạm xà phòng + cửa khu sạch (bộ trung tâm S3)
+// Lối vào zíc zắc (trước đây trạm xà phòng) + cửa khu sạch (bộ trung tâm S3)
 function extrasOf(d) {
   const t = d.last_data || {}, out = [];
   for (const k of Object.keys(t)) {
     let m = /^xp(\d+)_state$/.exec(k);
     if (m) { const g = x => t['xp' + m[1] + '_' + x];
-      out.push(`🧴 Trạm ${m[1]}: ${!g('online') ? '<b style="color:var(--err)">mất kết nối</b>' : g('level_low') ? '<b style="color:var(--err)">sắp hết dung dịch</b>' : g('state') === 'dang_phun' ? 'đang phun' : 'sẵn sàng'}${g('sprays') ? ` · ${g('sprays')} lượt phun` : ''}`); }
+      const entry = g('walking') !== undefined;
+      out.push(`${entry ? '🚶 Lối vào' : '🧴 Trạm'} ${m[1]}: ${!g('online') ? '<b style="color:var(--err)">mất kết nối</b>' : g('level_low') ? '<b style="color:var(--err)">sắp hết dung dịch</b>' : g('state') === 'dang_phun' ? 'đang phun' : 'sẵn sàng'}${g('sprays') ? ` · ${g('sprays')} lượt phun` : ''}${entry && g('people') ? ` · vào ${g('people')}${g('out') !== undefined ? `, ra ${g('out')}` : ''}${g('walking') ? `, còn ${g('walking')} trong zíc zắc` : ''}` : ''}`); }
+    m = /^d(\d+)_grp_state$/.exec(k);
+    if (m) { const g = x => t['d' + m[1] + '_grp_' + x], st = g('state');
+      out.push(`🚪 Cửa ${m[1]}: ${st === 'dang_tam' ? (g('block') === 'cho_het_gio' ? `đang tắm, còn ${Math.ceil((g('left_s') || 0) / 60)} phút` : '<b style="color:var(--err)">chưa được qua khu sạch</b>') : st === 'duoc_qua' || st === 'mo_cua' ? `đã mời qua khu sạch (${g('out') || 0}/${g('in') || 0})` : 'chờ nhóm mới'}${g('early') ? ` · <b style="color:var(--err)">${g('early')} lần qua sớm</b>` : ''}`); }
     m = /^d(\d+)_mode$/.exec(k);
     if (m) { const g = x => t['d' + m[1] + '_' + x];
       out.push(`🚪 Cửa ${m[1]}: ${g('mode') === 'locked' ? 'đang khóa' : g('mode') === 'open' ? 'luôn mở' : g('unlocked') ? 'đang mở khóa' : 'tự động'}${g('open') && g('mode') !== 'open' ? ' · cửa đang mở' : ''}`); }
@@ -336,7 +341,7 @@ function roomHtml(r) {
     ${extras.length ? `<div class="extras">${extras.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
     <div class="kpis"><span>🚿 <b>${today.s}</b> lượt</span><span style="color:var(--ok)">✓ Đạt <b>${today.p}</b></span><span style="color:var(--err)">⚠ Vi phạm <b>${today.f}</b></span></div>
     ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b><span class="st">${esc(STATE[st.state] || st.state || '—')}</span>
-      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span></div>`).join('')}</div>` : ''}
+      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span>${st.err ? `<br><span style="color:var(--err)">⚠️ ${esc(st.err)}</span>` : ''}</div>`).join('')}</div>` : ''}
   </div>`;
 }
 
