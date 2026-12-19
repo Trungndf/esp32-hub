@@ -16,7 +16,7 @@
 
 // ---- Lối vào zíc zắc ----
 // Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY SPDT (Ta/Tb/Tc).
-// Relay cần tối thiểu 10 mA / 5 V => đấu qua opto PC817: +5V -330R- PC817(1), PC817(2) - Ta, Tc - GND;
+// Relay cần tối thiểu 10 mA / 5 V => đấu qua opto PC817: +5V -330R- PC817(1), PC817(2) - Tb (NO, đỏ), Tc (COM, đen) - GND;
 // PC817(4) -> GPIO (10k lên 3V3 + 100 nF xuống GND), PC817(3) -> GND. Light-ON: có người = mức THẤP.
 // KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_1.pdf
 #define PIN_C1            3   // C1 ở cửa lối vào: đếm lượt vào + bật bơm (mặc định chạm GND = có người, đổi bằng "c1muc 1")
