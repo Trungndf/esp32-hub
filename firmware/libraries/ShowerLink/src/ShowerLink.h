@@ -8,7 +8,7 @@
  *  - Chống phát lại: khi node khởi động (hoặc S3 khởi động lại) node gửi HELLO kèm số ngẫu nhiên,
  *    S3 trả WELCOME với "nonce phiên" mới; mọi gói sau đó mang nonce này và số thứ tự (seq) tăng dần.
  *    Gói có nonce cũ hoặc seq không tăng bị bỏ.
- *  - Sự kiện quan trọng (quẹt thẻ, đạt, không đạt, bản ghi lượt tắm, phun xà phòng...) có mã eid,
+ *  - Sự kiện quan trọng (người vào qua C1, đạt, không đạt, bản ghi lượt tắm...) có mã eid,
  *    node gửi lại tới khi S3 trả ACK; S3 bỏ trùng theo eid.
  *  - Node -> S3: unicast tới MAC của S3 (có thử lại ở tầng MAC). S3 -> node: broadcast, trường
  *    "node" trong header là node đích (0 = mọi node) => không giới hạn số peer.
@@ -24,7 +24,7 @@
 
 namespace sl {
 
-constexpr uint8_t MAGIC = 0xB7, VER = 3;
+constexpr uint8_t MAGIC = 0xB7, VER = 4;   // VER 4: bỏ thẻ RFID, chế độ theo nhóm (đếm C1/C2)
 constexpr size_t TAG_LEN = 12;
 constexpr size_t MAX_PKT = 250;          // giới hạn của ESP-NOW
 constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + trạm xà phòng)
@@ -34,27 +34,23 @@ enum Role : uint8_t { ROLE_STALL = 1, ROLE_SOAP = 2, ROLE_GW = 9 };
 
 // Loại sự kiện node -> S3
 enum EvKind : uint8_t {
-  EV_CARD = 1,        // ô tắm: quẹt thẻ, chờ S3 trả kết quả (có phun xà phòng chưa)
   EV_FAIL = 2,        // ô tắm: chuyển KHÔNG ĐẠT (xả nước khi không có người)
-  EV_PASS = 3,        // ô tắm: ĐẠT (S3 ghi nhận để mở cửa khu sạch)
-  EV_SESSION = 4,     // ô tắm: bản ghi lượt tắm
+  EV_PASS = 3,        // ô tắm: ĐẠT
+  EV_SESSION = 4,     // ô tắm: bản ghi lượt tắm (result 1 đạt, 2 không đạt, 3 chưa đủ nước)
   EV_SAY = 5,         // nhờ loa trung tâm đọc câu nhắc (arg = Say)
-  EV_SOAP_CARD = 6,   // trạm xà phòng: quẹt thẻ, đang chờ người đứng vào
-  EV_SOAP_DONE = 7,   // trạm xà phòng: phun xong (result 1 = đủ, 0 = chưa đủ), value_ds = số 1/10 giây đã phun
+  EV_SOAP_DONE = 7,   // trạm xà phòng (C1): phun xong (result 1 = đủ, 0 = chưa đủ), value_ds = số 1/10 giây đã phun
   EV_SOAP_LEVEL = 8,  // trạm xà phòng: mức bình (arg 1 = sắp hết, 0 = bình thường)
+  EV_C1 = 9,          // trạm xà phòng: cảm biến C1 nhận một người đi vào (S3 đếm vào chu kỳ nhóm)
+  EV_C2 = 10,         // trạm xà phòng: cảm biến C2 nhận người đi ngược ra (C1 tạm không đếm)
 };
-enum Say : uint8_t { SAY_CARD_NEED = 1, SAY_FAIL_REPEAT = 2, SAY_SOAP_LOW = 3 };
-// Kết quả trong ACK của EV_CARD
-enum : uint8_t { R_ACCEPT = 1, R_SOAP_OK = 2, R_SOAP_WAIVED = 4 };
-// Tình trạng xà phòng của lượt tắm
-enum Soap : uint8_t { SOAP_NA = 0, SOAP_OK = 1, SOAP_NONE = 2, SOAP_WAIVED = 3, SOAP_UNKNOWN = 4 };
+enum Say : uint8_t { SAY_FAIL_REPEAT = 2, SAY_SOAP_LOW = 3 };
 // Lệnh S3 -> node
 enum Cmd : uint8_t { CMD_RESET = 1, CMD_PRIME = 2 };
 // Cờ trong ACK (trạng thái S3)
-enum : uint8_t { GW_HUB_ONLINE = 1, GW_SOAP_REQUIRED = 2 };
+enum : uint8_t { GW_HUB_ONLINE = 1 };
 // Cờ trạng thái node
-enum : uint8_t { F_PRESENT = 1, F_FLOWING = 2, F_VALVE = 4, F_SOAP_OK = 8, F_CHECKING = 16,   // ô tắm
-                 F_LEVEL_LOW = 2, F_PUMPING = 4 };                                               // trạm xà phòng
+enum : uint8_t { F_PRESENT = 1, F_FLOWING = 2, F_VALVE = 4,                                    // ô tắm
+                 F_LEVEL_LOW = 2, F_PUMPING = 4, F_C2 = 8, F_C2_ON = 16 };                     // trạm xà phòng
 
 struct __attribute__((packed)) Hdr {
   uint8_t magic, ver, type, role, room, node;   // node: node gửi (node->S3) hoặc node đích (S3->node, 0 = tất cả)
@@ -65,11 +61,10 @@ struct __attribute__((packed)) Hello { uint32_t rnd; uint8_t group; char fw[12];
 struct __attribute__((packed)) Welcome { uint32_t rnd, nonce; uint8_t channel; };
 struct __attribute__((packed)) Status {
   uint8_t state, flags, cfgVer, fails;
-  uint16_t count;                   // số lượt đạt (ô tắm) / số lần phun (trạm)
+  uint16_t count;                   // số lượt đạt (ô tắm) / số người qua C1 (trạm)
   uint16_t water_dl, target_dl;     // lượng nước (1/10 lít)
   uint16_t flow_clpm;               // lưu lượng (1/100 lít/phút)
   uint16_t nopres_ds;               // thời gian xả nước khi không có người (1/10 giây)
-  char uid[21];                     // thẻ đang gắn với ô / thẻ vừa quẹt ở trạm
   uint8_t setupFlags, group;        // cài đặt phần cứng của node (SF_*), nhóm cửa 1/2
   uint16_t ppl_x10;                 // số xung/lít x10 của cảm biến lưu lượng
   // Radar RD-03 cấu hình qua UART (VER 3)
@@ -84,16 +79,15 @@ enum : uint8_t { RDF_UART = 1, RDF_CALIBRATING = 2, RDF_CAL_ERR = 4, RDF_CALIBRA
 enum : uint8_t { SF_RADAR_HIGH = 1, SF_LEVEL_GND_LOW = 2 };
 struct __attribute__((packed)) Evt {
   uint16_t eid;
-  uint8_t kind, arg, result, soap;
+  uint8_t kind, arg, result, reserved;
   uint16_t water_dl, target_dl, fails, value_ds;
   uint32_t duration_s, age_s;       // age_s: sự kiện đã xảy ra cách đây bao nhiêu giây (lúc gửi)
-  char uid[21];
 };
 struct __attribute__((packed)) Ack { uint16_t eid; uint8_t result, gwFlags; };   // eid 0 = trả lời STATUS
 struct __attribute__((packed)) Cfg {
-  uint8_t ver, valveMode, offlineAccept, reserved;
-  uint16_t target_dl, nopres_ds, sessionEnd_s, failRepeat_s, cardRepeat_s;   // ô tắm
-  uint16_t spray_ds, soapMin_ds, soapArm_s;                                  // trạm xà phòng
+  uint8_t ver, c2On, c2Hold_s, reserved;                     // c2On: S3 bật/tắt C2 theo khung giờ cài trên Hub
+  uint16_t target_dl, nopres_ds, sessionEnd_s, failRepeat_s; // ô tắm
+  uint16_t spray_ds, soapMin_ds;                             // trạm xà phòng
 };
 struct __attribute__((packed)) CmdMsg { uint8_t id, cmd; uint16_t arg; };
 // Cài đặt phần cứng từng node từ Hub (qua S3). 0xFF / 0 = giữ nguyên.

@@ -108,17 +108,17 @@
     {
       "id": "shower-node-c3",
       "name": "Hệ thống tắm – node ESP32-C3 (ô tắm / trạm xà phòng)",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "needsWifi": false,
       "targets": [
         "esp32c3"
       ],
-      "description": "Một firmware cho cả ô tắm và trạm phun xà phòng, chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: RC522 SCK4 MOSI6 MISO5 SS7 RST10, radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RD-03 RX←GPIO21 (cài khoảng cách, độ nhạy, thời gian giữ, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET). Trạm xà phòng: RC522 như trên, cảm biến người GPIO3 (nếu dùng RD-03: TX→GPIO20, RX←GPIO2), bơm GPIO0, van GPIO1, phao mức bình GPIO21. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>. Không cần cấu hình WiFi.",
+      "description": "Một firmware cho cả ô tắm và trạm phun xà phòng (không dùng thẻ RFID), chạy trên ESP32-C3 SuperMini, liên lạc với bộ trung tâm S3 của phòng qua ESP-NOW (có mã xác thực HMAC theo khóa phòng). Ô tắm: radar RD-03 OT1→GPIO3, RD-03 TX→GPIO20, RX←GPIO5 (cài khoảng cách, độ nhạy, hiệu chỉnh nền trên trang Hub), YF-S201→GPIO1 (qua chia áp 10k/20k), van 12V→GPIO0 (MOSFET, luôn mở). Trạm xà phòng = cảm biến C1 đếm người vào: cảm biến người GPIO3, bơm GPIO0, van GPIO1, phao mức bình GPIO21, cảm biến C2 (người đi ra) GPIO4. Sau khi nạp, mở Serial Monitor 115200 để đặt: vaitro o|xaphong, so <số node>, phong <số phòng>, khoa <khóa phòng giống S3>, nhom 2 nếu thuộc cửa 2. Không cần cấu hình WiFi.",
       "builds": {
         "esp32c3": {
           "file": "06_shower_node_c3.esp32c3.bin",
-          "size": 826416,
-          "sha256": "d63aed18500fc313eaba4b45da8e96a53a5c55717d77787128fd3d33df12084f"
+          "size": 816800,
+          "sha256": "d8efc6864f574478aaf3fd42169e4fd74f6e5d3c4b75f807881babde20099e49"
         }
       },
       "source": "firmware/demos/06_shower_node_c3/"
@@ -126,17 +126,17 @@
     {
       "id": "shower-gateway",
       "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa khu sạch, chuyển dữ liệu lên Hub)",
-      "version": "1.2.0",
+      "version": "2.0.0",
       "needsWifi": true,
       "targets": [
         "esp32s3-n16r8"
       ],
-      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06: ô tắm, trạm phun xà phòng) qua ESP-NOW có mã xác thực. Đọc loa trung tâm cho mọi ô (MAX98357A BCLK15 LRC16 DIN7), OLED SDA41 SCL42. Kiểm tra thẻ đã phun xà phòng trước khi cho tắm. Điều khiển 1 hoặc 2 cửa khu sạch: RC522 SCK12 MOSI11 MISO13 RST9, cửa 1 SS10 relay17 reed18 nút21, cửa 2 SS14 relay1 reed2 nút4; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub, mất mạng không mất dữ liệu. Mọi mốc thời gian cài trên trang Hub. Sau khi nạp, đặt khóa phòng qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
+      "description": "Bộ trung tâm của một phòng tắm, chạy cùng các node ESP32-C3 (demo 06) qua ESP-NOW có mã xác thực, không dùng thẻ RFID. Tính chu kỳ nhóm: người qua C1 (trạm xà phòng) thì khóa cửa từ T1 và đếm ngược (mặc định 7 phút, tính lại mỗi người); chỉ mở T1 khi mọi ô của nhóm đều đạt và số lượt đạt đủ số người vào; ô không đạt thì giữ khóa tới khi tắm lại đạt. Đếm người ra ở T1, ra đủ thì báo nhóm sau. C2 tắt theo 2 khung giờ vào ca. Loa trung tâm MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42. Cửa 1: relay17 reed18 nút21 đếm ra GPIO10; cửa 2: relay1 reed2 nút4 đếm ra GPIO14; còi 47, LED xanh 39 đỏ 40. Lưu sự kiện vào flash rồi gửi Hub. Mọi mốc cài trên trang Hub. Sau khi nạp, đặt qua Serial: khoa <chuỗi>, phong <số>, socua 1|2. Chỉ cho ESP32-S3 N16R8.",
       "builds": {
         "esp32s3-n16r8": {
           "file": "07_shower_gateway_s3.esp32s3-n16r8.bin",
-          "size": 1672400,
-          "sha256": "a0ee3f04341bd661fbace6f74ad29a8594a89ecf434a2df4907b0a0d5bc96292"
+          "size": 1629984,
+          "sha256": "96ea9736f4ef0397fe5d58785567a6760575a8113c785833c22e4355f4111d65"
         }
       },
       "source": "firmware/demos/07_shower_gateway_s3/"

@@ -98,6 +98,15 @@
   th { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:.03em; background:var(--bg) }
   tbody tr:last-child td { border-bottom:0 }
   .tbl { overflow-x:auto }
+  .grp-doors { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; margin-top:8px }
+  .grp { border:1px solid var(--line); border-radius:10px; padding:12px 14px; background:var(--card, var(--bg)) }
+  .grp h3 { margin:0 0 6px; font-size:15px; display:flex; align-items:center; gap:8px }
+  .grp .big { font-size:26px; font-weight:700; font-variant-numeric:tabular-nums }
+  .grp .nums { display:flex; gap:16px; flex-wrap:wrap; margin:6px 0 }
+  .grp .nums div small { display:block; color:var(--muted); font-size:12px }
+  .grp .nums div b { font-size:18px }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; background:var(--line) }
+  .pill.ok { background:#dcfce7; color:#166534 } .pill.bad { background:#fee2e2; color:#991b1b } .pill.wait { background:#e0e7ff; color:#3730a3 }
   .muted { color:var(--muted) }
   .err { color:var(--err); font-size:13px }
   .tag { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--line) }
@@ -258,9 +267,19 @@
           <label>Van nước ô tắm (1 = chỉ mở khi đã quẹt thẻ hợp lệ, 0 = luôn mở)<br><input type="number" data-cfg="valve_mode" min="0" max="1" step="1" style="width:90px"></label>
           <label>Mất liên lạc bộ trung tâm vẫn cho tắm (1 = có, 0 = không)<br><input type="number" data-cfg="offline_accept" min="0" max="1" step="1" style="width:90px"></label>
           <label>Âm lượng loa (%)<br><input type="number" data-cfg="volume" min="10" max="100" step="5" style="width:90px"></label>
+          <label>Chu kỳ nhóm: đếm ngược mở cửa T1 tính từ người cuối qua C1 (giây)<br><input type="number" data-cfg="grp_countdown_s" min="10" max="3600" step="10" style="width:90px"></label>
+          <label>Hai người liên tiếp qua C1 cách nhau tối đa (giây), quá thì ghi "vào muộn"<br><input type="number" data-cfg="grp_gap_s" min="10" max="1800" step="10" style="width:90px"></label>
+          <label>Chỉ mở T1 khi số lượt đạt ≥ số người C1 đếm (1 = có, 0 = không)<br><input type="number" data-cfg="grp_need_pass" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Có cảm biến đếm người ra ở T1 (1 = có: ra đủ mới báo nhóm sau)<br><input type="number" data-cfg="grp_out_count" min="0" max="1" step="1" style="width:90px"></label>
+          <label>T1 mở tối đa cho nhóm ra rồi khóa lại (giây)<br><input type="number" data-cfg="grp_release_s" min="10" max="3600" step="10" style="width:90px"></label>
+          <label>Dùng cảm biến C2 (người đi ngược ra thì C1 không đếm) (1 = có)<br><input type="number" data-cfg="c2_enabled" min="0" max="1" step="1" style="width:90px"></label>
+          <label>C2 báo người đi ra: C1 không đếm trong (giây)<br><input type="number" data-cfg="c2_hold_s" min="1" max="60" step="1" style="width:90px"></label>
+          <label>Tắt C2 khung giờ 1 (vào ca sáng)<br><input type="time" data-cfg="c2_off1_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off1_to" data-hhmm style="width:110px"></label>
+          <label>Tắt C2 khung giờ 2 (vào ca chiều)<br><input type="time" data-cfg="c2_off2_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off2_to" data-hhmm style="width:110px"></label>
+          <label>Múi giờ của bộ trung tâm (UTC+, Việt Nam = 7)<br><input type="number" data-cfg="utc_offset_h" min="-12" max="14" step="1" style="width:90px"></label>
         </div>
         <div class="row" style="margin-top:8px"><button id="btnShowerCfg">Lưu cài đặt</button> <small id="showerCfgMsg" class="muted"></small></div>
-        <div class="row" style="margin-top:10px">
+        <div class="row" id="doorSimRow" style="margin-top:10px">
           <label>Mô phỏng quẹt thẻ cửa khu sạch:</label>
           <input id="doorUid" placeholder="Mã thẻ, vd 04A1B2C3" style="width:170px">
           <select id="doorNo" style="width:auto"><option value="1">Cửa 1</option><option value="2">Cửa 2</option></select>
@@ -269,10 +288,18 @@
         <div class="row" id="gwCtl" style="margin-top:10px;flex-wrap:wrap" hidden>
           <label>Cửa khu sạch:</label>
           <button class="sec" id="btnDoorOpen">Mở cửa 5 giây</button>
-          <select id="doorMode" style="width:auto"><option value="auto">Tự động (quẹt thẻ)</option><option value="open">Luôn mở</option><option value="locked">Khóa (chỉ nút bên trong)</option></select>
+          <select id="doorMode" style="width:auto"><option value="auto">Tự động</option><option value="open">Luôn mở</option><option value="locked">Khóa (chỉ nút bên trong)</option></select>
           <button class="sec" id="btnDoorMode">Đặt chế độ</button>
           <label style="margin-left:12px">Trạm xà phòng:</label>
           <button class="sec" id="btnPrime">Mồi bơm 5 giây</button>
+        </div>
+        <div id="grpBox" style="margin-top:12px" hidden>
+          <b>Chu kỳ nhóm – cửa từ T1</b> <small class="muted">(không dùng thẻ: người qua C1 thì khóa T1, mọi ô đạt và đủ lượt mới mở)</small>
+          <div class="grp-doors" id="grpDoors"></div>
+          <details style="margin-top:10px" id="grpHistBox">
+            <summary>Lịch sử chu kỳ</summary>
+            <div class="tbl"><table><thead><tr><th>Kết thúc</th><th>Cửa</th><th>Vào</th><th>Ra</th><th>Đạt</th><th>Không đạt</th><th>Chờ mở</th><th>Kết quả</th></tr></thead><tbody id="grpHist"></tbody></table></div>
+          </details>
         </div>
         <div id="nodeSetup" style="margin-top:10px" hidden>
           <div class="row" style="flex-wrap:wrap">
@@ -710,9 +737,15 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''],
   radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''],
   rd_uart:['Radar nối UART',''], rd_dist_cm:['Radar: mục tiêu cách','cm'], rd_min:['Radar cổng gần (×0,7 m)',''], rd_max:['Radar cổng xa (×0,7 m)',''],
+  c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ra (lần)',''], pending:['Ô đang lỗi (giữ cửa)',''],
+  grp_state:['Chu kỳ nhóm',''], grp_in:['Người vào (C1)',''], grp_out:['Người ra',''], grp_pass:['Lượt đạt',''], grp_fail:['Lần không đạt',''], grp_late:['Vào muộn',''],
+  grp_left_s:['Còn lại trước khi mở','s'], grp_block:['Lý do chưa mở',''], grp_pending:['Ô còn lỗi',''],
   rd_sens:['Radar độ nhạy (1-10)',''], rd_delay:['Radar giữ có người','s'], rd_cal:['Radar đang hiệu chỉnh','%'], rd_cal_err:['Radar hiệu chỉnh lỗi',''], rd_calibrated:['Radar đã hiệu chỉnh nền',''] };
 const PREFIX_VI = { o: 'Ô', xp: 'Trạm XP', d: 'Cửa' };
-const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated'];
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated', 'c2_on', 'c2', 'pending'];
+const GRP_STATE_VI = { cho: 'Chờ nhóm mới', dang_tam: 'Đang tắm – T1 khóa', mo_cua: 'T1 mở – nhóm đang ra' };
+const GRP_BLOCK_VI = { cho_het_gio: 'Đang đếm ngược', o_dang_tam: 'Hết giờ, còn ô đang tắm dở', o_loi: 'Hết giờ, còn ô KHÔNG ĐẠT', thieu_luot: 'Hết giờ, thiếu lượt đạt' };
+const GRP_END_VI = { ra_du: 'Ra đủ', het_gio: 'Hết giờ mở', nhom_moi: 'Nhóm mới vào', huy: 'Hủy' };
 const SHOWER_STATE = { cho:'Chờ', dang_tam:'Đang tắm', dat:'ĐẠT', khong_dat:'KHÔNG ĐẠT', mat_ket_noi:'Mất kết nối', cho_nguoi:'Chờ người đứng vào', dang_phun:'Đang phun' };
 function renderStats(d) {
   // Khóa có tiền tố ô tắm (o1_state, o2_water_s...) dùng chung nhãn với khóa gốc: "Ô 1 · Trạng thái ô tắm"
@@ -720,9 +753,11 @@ function renderStats(d) {
     return m && LABELS[m[3]] ? [m[3], PREFIX_VI[m[1]] + ' ' + m[2] + ' · ' + LABELS[m[3]][0], LABELS[m[3]][1]] : null; };
   const fmtV = (base, v) => base === 'relay' ? (v ? 'BẬT' : 'TẮT') : BOOL_KEYS.includes(base) ? (v ? 'CÓ' : 'KHÔNG')
     : base === 'state' ? (SHOWER_STATE[v] || v) : base === 'card' ? (v ? (peopleByUid[v] || 'Thẻ ' + v) : '—')
-    : base === 'rd_cal' ? (v < 0 ? '—' : v) : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
+    : base === 'rd_cal' ? (v < 0 ? '—' : v) : base === 'grp_state' ? (GRP_STATE_VI[v] || v) : base === 'grp_block' ? (GRP_BLOCK_VI[v] || '—')
+    : base === 'grp_pending' ? (v || '—') : base === 'mode' ? ({ auto: 'Tự động', open: 'Luôn mở', locked: 'Khóa' }[v] || v) : v;
   fillShowerCfg(d.cfg);
   fillNodeSetup(d);
+  fillGroup(d);
   const keys = Object.keys(d).filter(k => k !== 'cfg');
   const order = Object.keys(LABELS);
   const known = keys.filter(k => !/^(o|xp|d)\d+_/.test(k) && LABELS[k]).sort((a, b) => order.indexOf(a) - order.indexOf(b))
@@ -778,13 +813,21 @@ function fillShowerCfg(c) {
   const gw = !!(c && c.doors !== undefined);
   $('gwCtl').hidden = !gw;
   $('doorNo').hidden = !gw || c.doors < 2;
+  $('doorSimRow').hidden = !!(c && c.grp_countdown_s !== undefined);   // bản không thẻ: không còn quẹt thẻ ở cửa
   if (!c || cfgDirty) return;
-  document.querySelectorAll('[data-cfg]').forEach(i => { if (c[i.dataset.cfg] !== undefined && document.activeElement !== i) i.value = c[i.dataset.cfg]; });
+  const hhmm = v => String(Math.floor(v / 100)).padStart(2, '0') + ':' + String(v % 100).padStart(2, '0');
+  document.querySelectorAll('[data-cfg]').forEach(i => { if (c[i.dataset.cfg] !== undefined && document.activeElement !== i) i.value = i.dataset.hhmm !== undefined ? hhmm(c[i.dataset.cfg]) : c[i.dataset.cfg]; });
 }
 $('btnShowerCfg').onclick = () => {
   const p = {};
   for (const i of document.querySelectorAll('[data-cfg]')) {
     if (i.parentElement.hidden) continue;
+    if (i.dataset.hhmm !== undefined) {
+      const m = /^(\d{1,2}):(\d{2})/.exec(i.value);
+      if (!m) return alert(i.parentElement.textContent.trim() + ': nhập giờ phút');
+      p[i.dataset.cfg] = parseInt(m[1]) * 100 + parseInt(m[2]);
+      continue;
+    }
     const v = parseFloat(i.value);
     if (!(v >= +i.min && v <= +i.max)) return alert(i.parentElement.textContent.trim() + ': ' + i.min + '–' + i.max);
     p[i.dataset.cfg] = v;
@@ -801,6 +844,68 @@ const doorArg = () => $('doorNo').hidden ? {} : { door: parseInt($('doorNo').val
 $('btnDoorOpen').onclick = () => cmd('door_open', doorArg());
 $('btnDoorMode').onclick = () => cmd('door_mode', { ...doorArg(), mode: $('doorMode').value });
 $('btnPrime').onclick = () => cmd('soap_prime', { station: 0, s: 5 });
+// Chu kỳ nhóm (bản không thẻ): mỗi cửa T1 một khung
+let grpDev = null, grpDoorsKey = '';
+function fillGroup(d) {
+  const doors = [1, 2].filter(k => d['d' + k + '_grp_state'] !== undefined);
+  $('grpBox').hidden = !doors.length;
+  if (!doors.length) return;
+  if (grpDev !== current) { grpDev = current; loadCycles(); }
+  const key = doors.join();
+  if (key !== grpDoorsKey) {   // dựng khung một lần, sau đó chỉ cập nhật số
+    grpDoorsKey = key;
+    $('grpDoors').innerHTML = doors.map(k => `<div class="grp" data-door="${k}">
+      <h3>Cửa ${k} <span class="pill" data-f="state"></span></h3>
+      <div class="big" data-f="big"></div><small class="muted" data-f="why"></small>
+      <div class="nums"><div><small>Vào (C1)</small><b data-f="in"></b></div><div><small>Đạt</small><b data-f="pass"></b></div>
+        <div><small>Không đạt</small><b data-f="fail"></b></div><div><small>Ra</small><b data-f="out"></b></div></div>
+      <div class="row" style="flex-wrap:wrap;gap:6px">
+        <button class="sec" data-a="release">Mở cưỡng bức</button>
+        <button class="sec" data-a="clear">Xóa lỗi ô…</button>
+        <button class="sec" data-a="reset">Hủy chu kỳ</button>
+        <button class="sec" data-a="c1" title="Thử khi chưa có cảm biến">+1 người vào</button>
+        <button class="sec" data-a="out" title="Thử khi chưa có cảm biến">+1 người ra</button>
+      </div></div>`).join('');
+    $('grpDoors').querySelectorAll('button[data-a]').forEach(b => b.onclick = () => grpAction(+b.closest('.grp').dataset.door, b.dataset.a));
+  }
+  for (const k of doors) {
+    const box = $('grpDoors').querySelector(`.grp[data-door="${k}"]`), g = f => d['d' + k + '_grp_' + f], set = (f, v) => box.querySelector(`[data-f="${f}"]`).textContent = v;
+    const st = g('state'), blk = g('block'), left = g('left_s') || 0;
+    const pill = box.querySelector('[data-f="state"]');
+    pill.textContent = GRP_STATE_VI[st] || st;
+    pill.className = 'pill ' + (st === 'mo_cua' ? 'ok' : st === 'dang_tam' ? (blk === 'o_loi' || blk === 'thieu_luot' ? 'bad' : 'wait') : '');
+    set('big', st === 'dang_tam' ? (blk === 'cho_het_gio' ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') : 'Giữ cửa') : st === 'mo_cua' ? 'Đang mở' : '—');
+    set('why', st === 'dang_tam' ? (GRP_BLOCK_VI[blk] || '') + (g('pending') ? ' · ô lỗi: ' + g('pending') : '') + (g('late') ? ' · ' + g('late') + ' người vào muộn' : '')
+      : st === 'mo_cua' ? 'Chờ nhóm ra hết' : 'Người đầu tiên qua C1 sẽ bắt đầu chu kỳ');
+    set('in', g('in') ?? 0); set('pass', g('pass') ?? 0); set('fail', g('fail') ?? 0); set('out', st === 'mo_cua' ? (g('out') ?? 0) + '/' + (g('in') ?? 0) : g('out') ?? 0);
+    box.querySelector('[data-a="release"]').disabled = st === 'mo_cua';
+    box.querySelector('[data-a="clear"]').disabled = !g('pending');
+    box.querySelector('[data-a="reset"]').disabled = st === 'cho';
+  }
+}
+function grpAction(door, a) {
+  if (a === 'release') { if (confirm(`Mở cưỡng bức cửa ${door}? Thao tác được ghi lại cùng tên tài khoản của bạn.`)) cmd('group_release', { door }); }
+  else if (a === 'reset') { if (confirm(`Hủy chu kỳ nhóm của cửa ${door}? Cửa khóa lại và chờ nhóm mới.`)) cmd('group_reset', { door }); }
+  else if (a === 'clear') {
+    const v = prompt('Xóa lỗi ô số mấy? (0 = mọi ô). Chỉ dùng khi cảm biến ô hỏng, vì ô lỗi sẽ không còn giữ cửa.', '0');
+    if (v === null) return;
+    const stall = parseInt(v);
+    if (!(stall >= 0 && stall <= 30)) return alert('Số ô 0–30');
+    cmd('group_clear', { door, stall });
+  } else cmd('group_sim', { door, sensor: a });
+}
+async function loadCycles() {
+  if (!current) return;
+  const rows = await api('/api/shower/cycles?device=' + encodeURIComponent(current) + '&limit=20').catch(() => []);
+  $('grpHist').innerHTML = rows.length ? rows.map(cycleRow).join('') : '<tr><td colspan="8" class="muted">Chưa có chu kỳ nào</td></tr>';
+}
+function cycleRow(r) {
+  const wait = r.wait_s != null ? Math.floor(r.wait_s / 60) + ' ph ' + (r.wait_s % 60) + ' s' : '';
+  const res = r.forced ? '<span class="pill bad">Mở cưỡng bức</span>' : !r.released ? '<span class="pill">Hủy</span>'
+    : r.end_reason !== 'nhom_moi' && r.n_out < r.n_in ? '<span class="pill bad">Ra thiếu</span>' : '<span class="pill ok">' + esc(GRP_END_VI[r.end_reason] || 'Xong') + '</span>';
+  return `<tr><td>${esc(fmt(r.ended_at))}</td><td>${r.door}</td><td>${r.n_in}${r.no_c1 ? ' <small class="muted">(+' + r.no_c1 + ' không qua C1)</small>' : ''}</td><td>${r.n_out}</td><td>${r.passes}</td>
+    <td>${r.fails}${r.stalls_fail ? ' <small class="muted">ô ' + esc(r.stalls_fail) + '</small>' : ''}</td><td>${esc(wait)}</td><td>${res}</td></tr>`;
+}
 // Cài phần cứng từng node C3 (qua bộ trung tâm S3): danh sách node lấy từ dữ liệu o<N>_/xp<N>_ đang gửi lên
 let nodeTele = {};
 function fillNodeSetup(d) {
@@ -925,6 +1030,7 @@ function connectWs() {
     else if (m.type === 'telemetry' && curTab === 'spk' && m.data && m.data.spk_state !== undefined) {
       const d = spk.speakers.find(x => x.id === m.device_id); if (d) { d.last_data = m.data; d.online = true; renderSpkDevs(); }
     }
+    else if (m.type === 'group_cycle' && m.device_id === current) loadCycles();
     else if (m.type === 'card_tap') { shTaps.unshift(m); shTaps.length = Math.min(shTaps.length, 50); if (curTab === 'people') renderTaps(); }
   };
 }

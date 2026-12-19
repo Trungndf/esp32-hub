@@ -147,6 +147,11 @@ const COMMANDS = {
   door_open:     (p) => int(p.door ?? 1, 1, 2) ? { door: p.door ?? 1 } : null,
   door_mode:     (p) => int(p.door ?? 1, 1, 2) && ['auto', 'open', 'locked'].includes(p.mode) ? { door: p.door ?? 1, mode: p.mode } : null,
   soap_prime:    (p) => int(p.station ?? 0, 0, 30) && int(p.s ?? 5, 1, 30) ? { station: p.station ?? 0, s: p.s ?? 5 } : null,
+  // chu kỳ nhóm (không dùng thẻ): mở cưỡng bức, xóa lỗi ô, hủy chu kỳ, giả lập cảm biến khi thử
+  group_release: (p) => int(p.door ?? 1, 1, 2) ? { door: p.door ?? 1 } : null,
+  group_clear:   (p) => int(p.door ?? 1, 1, 2) && int(p.stall ?? 0, 0, 30) ? { door: p.door ?? 1, stall: p.stall ?? 0 } : null,
+  group_reset:   (p) => int(p.door ?? 1, 1, 2) ? { door: p.door ?? 1 } : null,
+  group_sim:     (p) => int(p.door ?? 1, 1, 2) && ['c1', 'out'].includes(p.sensor) ? { door: p.door ?? 1, sensor: p.sensor } : null,
   node_setup:    (p) => {   // cài phần cứng từng node C3 qua S3 (số ô mới, nhóm, mức radar, xung/lít, phao)
     if (!int(p.node, 1, 30)) return null;
     const out = { node: p.node };
@@ -186,11 +191,16 @@ const COMMANDS = {
     const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
       // bộ trung tâm S3 + node C3
       target_l: [1, 200], valve_mode: [0, 1], offline_accept: [0, 1], door_open_s: [1, 30], door_alarm_s: [0, 600],
-      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 60], soap_min_s: [1, 60], soap_arm_s: [5, 120], volume: [10, 100] };
+      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 60], soap_min_s: [1, 60], soap_arm_s: [5, 120], volume: [10, 100],
+      // chu kỳ nhóm + cảm biến C2 (bản không thẻ)
+      grp_countdown_s: [10, 3600], grp_gap_s: [10, 1800], grp_need_pass: [0, 1], grp_out_count: [0, 1], grp_release_s: [10, 3600],
+      c2_enabled: [0, 1], c2_hold_s: [1, 60], c2_off1_from: [0, 2359], c2_off1_to: [0, 2359], c2_off2_from: [0, 2359], c2_off2_to: [0, 2359],
+      utc_offset_h: [-12, 14] };
     const out = {};
     for (const [k, [lo, hi]] of Object.entries(LIM)) {
       if (p[k] === undefined) continue;
       if (typeof p[k] !== 'number' || !Number.isFinite(p[k]) || p[k] < lo || p[k] > hi) return null;
+      if (k.startsWith('c2_off') && (!Number.isInteger(p[k]) || p[k] % 100 > 59)) return null;   // giờ phút HHMM
       out[k] = Math.round(p[k] * 10) / 10;
     }
     return Object.keys(out).length ? out : null;
@@ -661,9 +671,9 @@ async function handleDeviceEvent(ws, devId, m) {
     if (r.rowCount) {
       const row = r.rows[0];
       broadcast({ type: 'shower_session', ...row }, devId);
-      const who = row.person_name || (uid ? 'Thẻ ' + uid : 'Người tắm chưa quẹt thẻ');
+      const who = row.person_name || (uid ? 'Thẻ ' + uid : '');
       await notify(devId, 'session', `Ô ${row.stall}: hoàn thành lượt tắm – ${RESULT_VI[row.result]}`,
-        `${who} · nước ${waterTxt(row)}${row.fails ? ` · ${row.fails} lần vi phạm` : ''}${row.soap ? ` · xà phòng: ${SOAP_VI[row.soap]}` : ''}`,
+        `${who ? who + ' · ' : ''}nước ${waterTxt(row)}${row.fails ? ` · ${row.fails} lần vi phạm` : ''}${row.soap ? ` · xà phòng: ${SOAP_VI[row.soap]}` : ''}`,
         { stall: row.stall, result: row.result, uid: uid || null, session_id: row.id });
     }
   } else if (m.kind === 'stall_fail') {
@@ -671,9 +681,9 @@ async function handleDeviceEvent(ws, devId, m) {
     if (!int(m.stall, 1, 64)) return;
     if (m.eid !== undefined && !(await firstSeen(ws, devId, m.eid))) return;
     const p = await personByUid(uid);
-    const who = p ? p.name : uid ? 'Thẻ ' + uid : 'Chưa quẹt thẻ';
+    const who = p ? p.name : uid ? 'Thẻ ' + uid : '';
     await notify(devId, 'stall_fail', `Ô ${m.stall}: tắm KHÔNG ĐẠT`,
-      `${who} · xả nước khi không có người${num(m.nopres_s, 0, 3600) ? ` (${r1(m.nopres_s)} s)` : ''}, yêu cầu tắm lại`,
+      `${who ? who + ' · ' : ''}Xả nước khi không có người${num(m.nopres_s, 0, 3600) ? ` (${r1(m.nopres_s)} s)` : ''}, yêu cầu tắm lại`,
       { stall: m.stall, uid: uid || null });
     spk.onEvent(devId, 'stall_fail', { o: m.stall });
   } else if (m.kind === 'door') {
@@ -697,7 +707,31 @@ async function handleDeviceEvent(ws, devId, m) {
         { allowed: m.allowed, uid: uid || null, door });
       if (!m.allowed) spk.onEvent(devId, 'door_deny', { cua: DOOR_VI[door] });
     }
-  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link'].includes(m.kind)) {
+  } else if (m.kind === 'group_cycle') {
+    // Bộ trung tâm S3 (bản không thẻ): kết thúc một chu kỳ nhóm ở cửa T1
+    const eid = String(m.eid || '').slice(0, 40);
+    if (!eid || !int(m.door, 1, 2) || !int(m.in, 0, 10000)) return;
+    const n = (v) => int(v, 0, 1e6) ? v : 0;
+    const ago = num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0;
+    const dur = n(m.duration_s);
+    const stallsOk = typeof m.stalls_fail === 'string' && /^[0-9,]{1,90}$/.test(m.stalls_fail);
+    const r = await pool.query(`
+      INSERT INTO group_cycles(device_id, eid, door, n_in, n_out, passes, fails, late, no_c1, forced, released, wait_s, duration_s, stalls_fail, end_reason, ended_at, started_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15, now() - make_interval(secs => $16::float8), now() - make_interval(secs => $16::float8 + $17::float8))
+      ON CONFLICT (device_id, eid) DO NOTHING RETURNING *`,
+      [devId, eid, m.door, m.in, n(m.out), n(m.passes), n(m.fails), n(m.late), n(m.no_c1), m.forced === true, m.released !== false,
+       n(m.wait_s), dur, stallsOk ? m.stalls_fail : null, txt(m.end, 20) || null, ago, dur]);
+    ws.send(JSON.stringify({ type: 'event_ack', eid }));
+    if (r.rowCount) {
+      const row = r.rows[0];
+      broadcast({ type: 'group_cycle', ...row }, devId);
+      const short = row.released && grpShortOut(row);
+      if (row.forced || short || !row.released)
+        await notify(devId, 'door', row.forced ? `Cửa ${row.door}: chu kỳ nhóm được MỞ CƯỠNG BỨC` : !row.released ? `Cửa ${row.door}: chu kỳ nhóm bị hủy` : `Cửa ${row.door}: số người ra ít hơn số người vào`,
+          `Vào ${row.n_in}, ra ${row.n_out}, đạt ${row.passes}${row.fails ? `, ${row.fails} lần không đạt` : ''}${row.stalls_fail ? ` · ô còn lỗi: ${row.stalls_fail}` : ''}`,
+          { door: row.door, cycle_id: row.id, forced: row.forced });
+    }
+  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link', 'group_alarm'].includes(m.kind)) {
     // Sự kiện của bộ trung tâm S3 (demo 07): luôn có eid, gửi lại tới khi nhận event_ack
     if (!(await firstSeen(ws, devId, m.eid))) return;
     const ago = num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0;
@@ -726,6 +760,13 @@ async function handleDeviceEvent(ws, devId, m) {
       await notify(devId, 'door', `Cửa ${DOOR_VI[door]} mở quá lâu`,
         `Cửa đang mở${num(m.open_s, 0, 86400) ? ` ${Math.round(m.open_s)} giây` : ''}, hãy kiểm tra và đóng cửa`, { door, alarm: true });
       spk.onEvent(devId, 'door_alarm', { cua: DOOR_VI[door] });
+    } else if (m.kind === 'group_alarm') {
+      if (!int(m.door, 1, 2) || !GRP_BLOCK_VI[m.reason]) return;
+      const stalls = typeof m.stalls === 'string' && /^[0-9,]{1,90}$/.test(m.stalls) ? m.stalls : '';
+      const why = m.reason === 'o_loi' ? `ô ${stalls} chưa đạt, phải tắm lại` : `mới ${int(m.passes, 0, 1e4) ? m.passes : 0}/${int(m.in, 0, 1e4) ? m.in : 0} lượt đạt`;
+      await notify(devId, 'door', `Cửa ${m.door}: hết giờ nhưng chưa mở`, `${GRP_BLOCK_VI[m.reason]}: ${why}. Cửa giữ khóa tới khi đạt (hoặc người quản lý mở cưỡng bức).`,
+        { door: m.door, reason: m.reason, stalls });
+      spk.onEvent(devId, 'group_hold', { lydo: m.reason === 'o_loi' ? `ô tắm số ${stalls.split(',').join(', ')} chưa đạt` : 'số lượt tắm đạt chưa đủ', cua: `cửa ${m.door}` });
     } else if (m.kind === 'node_link') {
       if (!int(m.node, 1, 64) || typeof m.online !== 'boolean') return;
       const what = m.role === 'xaphong' ? `Trạm xà phòng ${m.node}` : `Ô ${m.node}`;
@@ -746,6 +787,19 @@ async function firstSeen(ws, devId, eidRaw) {
   return r.rowCount > 0;
 }
 const SOAP_STATES = ['ok', 'none', 'waived', 'unknown'];
+const GRP_BLOCK_VI = { o_loi: 'Còn ô tắm lỗi', thieu_luot: 'Thiếu lượt tắm đạt' };
+const grpShortOut = (r) => r.end_reason !== 'nhom_moi' && r.n_out < r.n_in;
+
+// Lịch sử chu kỳ nhóm (bản không thẻ)
+app.get('/api/shower/cycles', auth(), wrap(async (req, res) => {
+  const u = req.user, v = [], w = [];
+  if (u.devices !== null) { v.push([...u.devices]); w.push(`c.device_id = ANY($${v.length})`); }
+  if (req.query.device) { v.push(String(req.query.device)); w.push(`c.device_id = $${v.length}`); }
+  v.push(Math.min(parseInt(req.query.limit) || 30, 500));
+  const r = await pool.query(`SELECT c.*, d.name AS device_name FROM group_cycles c LEFT JOIN devices d ON d.id = c.device_id
+    ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY c.ended_at DESC LIMIT $${v.length}`, v);
+  res.json(r.rows);
+}));
 const SOAP_VI = { ok: 'đã phun', none: 'chưa phun', waived: 'được miễn', unknown: 'không rõ (mất liên lạc)' };
 const DOOR_VI = { sach: 'khu sạch', sach2: 'khu sạch (cửa 2)', vao: 'cửa vào' };
 const waterTxt = (r) => r.water_l != null ? `${r1(r.water_l)}/${r1(r.target_l)} L` : `${r1(r.water_s)}/${r1(r.target_s)}`;
@@ -1082,6 +1136,28 @@ async function migrate() {
       UNIQUE (device_id, eid)
     );
     CREATE INDEX IF NOT EXISTS idx_soap_events_card ON soap_events(card_uid, ts DESC);
+    CREATE TABLE IF NOT EXISTS group_cycles (
+      id          BIGSERIAL PRIMARY KEY,
+      device_id   TEXT NOT NULL,
+      eid         TEXT NOT NULL,
+      door        INT  NOT NULL,
+      n_in        INT  NOT NULL,
+      n_out       INT  NOT NULL DEFAULT 0,
+      passes      INT  NOT NULL DEFAULT 0,
+      fails       INT  NOT NULL DEFAULT 0,
+      late        INT  NOT NULL DEFAULT 0,
+      no_c1       INT  NOT NULL DEFAULT 0,
+      forced      BOOLEAN NOT NULL DEFAULT false,
+      released    BOOLEAN NOT NULL DEFAULT true,
+      wait_s      INT,
+      duration_s  INT,
+      stalls_fail TEXT,
+      end_reason  TEXT,
+      started_at  TIMESTAMPTZ,
+      ended_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (device_id, eid)
+    );
+    CREATE INDEX IF NOT EXISTS idx_group_cycles_ended ON group_cycles(ended_at DESC);
     CREATE TABLE IF NOT EXISTS device_events_seen (
       device_id TEXT NOT NULL,
       eid       TEXT NOT NULL,
