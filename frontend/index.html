@@ -261,8 +261,8 @@
           <label>Cửa mở quá (giây) thì báo động, 0 = tắt<br><input type="number" data-cfg="door_alarm_s" min="0" max="600" step="5" style="width:90px"></label>
           <label>Bắt buộc phun xà phòng trước khi tắm (1 = có, 0 = không)<br><input type="number" data-cfg="soap_required" min="0" max="1" step="1" style="width:90px"></label>
           <label>Phun xà phòng có giá trị trong (giây)<br><input type="number" data-cfg="soap_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
-          <label>Lối vào: bơm phun chạy sau mỗi người qua C1 (giây)<br><input type="number" data-cfg="spray_s" min="3" max="120" step="1" style="width:90px"></label>
-          <label>Lối vào: đi hết đường zíc zắc (C1 → C2) tối đa (giây)<br><input type="number" data-cfg="walk_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Lối vào: bơm chạy thêm sau khi người cuối ra khỏi zíc zắc ở C2 (giây)<br><input type="number" data-cfg="spray_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Lối vào: đi hết đường zíc zắc (C1 → C2) tối đa (giây); quá mà C2 không đếm ra thì thôi tính (bơm tắt)<br><input type="number" data-cfg="walk_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Ô tắm: có người mà không đo được nước quá (giây) thì báo lỗi cảm biến lưu lượng (0 = tắt)<br><input type="number" data-cfg="flow_err_s" min="0" max="255" step="1" style="width:90px"></label>
           <label>Phun ít nhất (giây) mới tính là đã phun<br><input type="number" data-cfg="soap_min_s" min="1" max="60" step="1" style="width:90px"></label>
           <label>Quẹt thẻ xong có (giây) để đứng vào vị trí phun<br><input type="number" data-cfg="soap_arm_s" min="5" max="120" step="1" style="width:90px"></label>
@@ -274,7 +274,7 @@
           <label>Chỉ mời qua khu sạch khi số lượt đạt ≥ số người C1 đếm (1 = có, 0 = không)<br><input type="number" data-cfg="grp_need_pass" min="0" max="1" step="1" style="width:90px"></label>
           <label>Có cảm biến đếm người qua cửa khu sạch (1 = có: qua đủ mới báo nhóm sau)<br><input type="number" data-cfg="grp_out_count" min="0" max="1" step="1" style="width:90px"></label>
           <label>Sau khi mời qua, tối đa (giây) thì báo nhóm sau<br><input type="number" data-cfg="grp_release_s" min="10" max="3600" step="10" style="width:90px"></label>
-          <label>Dùng cảm biến C2 cuối zíc zắc (người đi ngược ra thì ngắt bơm, C1 không đếm) (1 = có)<br><input type="number" data-cfg="c2_enabled" min="0" max="1" step="1" style="width:90px"></label>
+          <label>Dùng cảm biến C2 cuối zíc zắc (đếm người ra; zíc zắc trống mà C2 thấy người = đi ngược, ngắt bơm) (1 = có)<br><input type="number" data-cfg="c2_enabled" min="0" max="1" step="1" style="width:90px"></label>
           <label>C2 báo người đi ngược: C1 không đếm, không bật bơm trong (giây)<br><input type="number" data-cfg="c2_hold_s" min="1" max="60" step="1" style="width:90px"></label>
           <label>Tắt C2 khung giờ 1 (vào ca sáng)<br><input type="time" data-cfg="c2_off1_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off1_to" data-hhmm style="width:110px"></label>
           <label>Tắt C2 khung giờ 2 (vào ca chiều)<br><input type="time" data-cfg="c2_off2_from" data-hhmm style="width:110px"> – <input type="time" data-cfg="c2_off2_to" data-hhmm style="width:110px"></label>
@@ -741,8 +741,8 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   mode:['Chế độ cửa',''], unlocked:['Đang mở khóa',''], open:['Cửa đang mở',''], reader:['Đầu đọc thẻ',''],
   radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''],
   rd_uart:['Radar nối UART',''], rd_dist_cm:['Radar: mục tiêu cách','cm'], rd_min:['Radar cổng gần (×0,7 m)',''], rd_max:['Radar cổng xa (×0,7 m)',''],
-  c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ngược (lần)',''], pending:['Ô đang lỗi (chưa cho qua)',''],
-  c1:['C1 đang thấy người',''], pump:['Bơm phun đang chạy',''], pump_left_s:['Bơm còn chạy','s'], walking:['Người đang trên lối zíc zắc',''], grp_early:['Qua khu sạch sớm (lần)',''], flow_err:['Lỗi cảm biến lưu lượng',''], radar_err:['Lỗi radar',''],
+  c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm vào (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ngược (lần)',''], pending:['Ô đang lỗi (chưa cho qua)',''],
+  c1:['C1 đang thấy người',''], pump:['Bơm phun đang chạy',''], pump_left_s:['Bơm còn chạy','s'], walking:['Người đang trên lối zíc zắc',''], out:['C2 đã đếm ra (người)',''], grp_early:['Qua khu sạch sớm (lần)',''], flow_err:['Lỗi cảm biến lưu lượng',''], radar_err:['Lỗi radar',''],
   grp_state:['Chu kỳ nhóm',''], grp_in:['Người vào (C1)',''], grp_out:['Người qua khu sạch',''], grp_pass:['Lượt đạt',''], grp_fail:['Lần không đạt',''], grp_late:['Vào muộn',''],
   grp_left_s:['Còn lại trước khi mời qua','s'], grp_block:['Lý do chưa cho qua',''], grp_pending:['Ô còn lỗi',''],
   rd_sens:['Radar độ nhạy (1-10)',''], rd_delay:['Radar giữ có người','s'], rd_cal:['Radar đang hiệu chỉnh','%'], rd_cal_err:['Radar hiệu chỉnh lỗi',''], rd_calibrated:['Radar đã hiệu chỉnh nền',''] };

@@ -114,7 +114,7 @@ Bản dựng "từ 4MB" chạy trên board flash lớn hơn nhưng chỉ dùng 4
 |---|---|
 | `04_shower_control` | Hệ thống tắm có kiểm soát (chỉ ESP32-S3): lưu lượng YF-S201 + radar RD-03 + loa I2S MAX98357A. Xem mục bên dưới |
 | `05_shower_button` | Bản mô phỏng 6 ô tắm bằng công tắc + định danh người tắm bằng thẻ RFID RC522 (chỉ ESP32-S3 N16R8). Xem mục bên dưới |
-| `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **lối vào zíc zắc**, liên lạc với bộ trung tâm S3 qua ESP-NOW, không dùng thẻ (lối vào: C1 Omron E3JK-DR11 đếm người vào và bật bơm phun, C2 cuối zíc zắc ngắt bơm khi có người đi ngược). Xem mục "Hệ thống C3 + S3" |
+| `06_shower_node_c3` | Node ESP32-C3 của hệ thống thật: một firmware cho **ô tắm** hoặc **lối vào zíc zắc**, liên lạc với bộ trung tâm S3 qua ESP-NOW, không dùng thẻ (lối vào: mỗi đầu zíc zắc 1 Omron E3JK-DR11 vừa đếm vừa điều khiển bơm phun: C1 đếm vào, C2 đếm ra, bơm chạy khi còn người trong zíc zắc). Xem mục "Hệ thống C3 + S3" |
 | `07_shower_gateway_s3` | Bộ trung tâm ESP32-S3 N16R8 của một phòng tắm (không dùng thẻ): loa, OLED, chu kỳ nhóm cho 1 hoặc 2 cửa qua khu sạch (đếm người qua C1, chỉ mời qua khi mọi ô đạt, cửa không khóa, đếm người qua và báo người qua sớm), lưu sự kiện vào flash rồi gửi Hub |
 | `08_office_speaker` | Loa thông báo văn phòng ESP32-S3 N16R8 + DAC PCM5102A + amply: đọc câu Hub soạn (giọng Google), hẹn giờ, đọc theo sự kiện khu tắm. Xem [docs/loa_van_phong.md](docs/loa_van_phong.md) |
 
@@ -174,8 +174,9 @@ Sáu RC522 ăn khoảng 0,3 A ở 3V3 (ước tính): nên cấp 3V3 riêng (AMS
 Mỗi phòng tắm có **một bộ trung tâm ESP32-S3** (nối WiFi, gửi Hub, loa thông báo ở cửa qua khu sạch), **mỗi ô tắm một ESP32-C3 SuperMini** và **một ESP32-C3 ở lối vào zíc zắc** (không cần WiFi). C3 nói chuyện với S3 bằng ESP-NOW trên kênh WiFi của router. Từ bản 2.0 không còn thẻ RFID; bản 2.1 bỏ trạm phun xà phòng và khóa cửa, chạy theo "Nguyên lý vận hành nhà tắm thông minh theo thiết kế tập thể" (sơ đồ: [docs/so_do_chu_ky_nhom.pdf](docs/so_do_chu_ky_nhom.pdf)):
 
 - **Lối vào zíc zắc** (thay trạm xà phòng): người đi một hàng qua đường zíc zắc có vòi phun sát trùng.
-- **C1** = cảm biến Omron **E3JK-DR11** ở cửa lối vào: người đi qua (tia bị che rồi hết che) thì S3 đếm thêm 1 người và **bơm phun bật** `spray_s` giây (mặc định 15 s, người sau nối dài thêm).
-- **C2** = cảm biến ở **cuối đường zíc zắc**: có người đi **ngược** từ trong ra thì **ngắt bơm ngay**, C1 không đếm, không bật bơm trong 5 s. Người đi xuôi cũng qua C2, firmware nhận ra nhờ người đó đã qua C1 trong `walk_s` giây (mặc định 20 s, tối thiểu 1,5 s) nên không ngắt bơm. Tắt C2 trong 2 khung giờ vào ca (mặc định 06:30–07:30 và 13:30–14:15).
+- Mỗi đầu zíc zắc chỉ **một** cảm biến Omron **E3JK-DR11**, vừa đếm vừa điều khiển bơm (bản 2.3).
+- **C1** ở đầu zíc zắc: tia bị che thì **bơm phun bật ngay**; người đi qua hết (tia hết che) thì S3 đếm thêm 1 người vào.
+- **C2** ở **cuối zíc zắc**: đếm người ra khỏi zíc zắc (người đã qua C1 trong `walk_s` giây, mặc định 20 s, tối thiểu 1,5 s). **Bơm chạy suốt khi còn người trong zíc zắc**; người cuối ra C2 thì bơm chạy thêm `spray_s` (mặc định 5 s) rồi tắt. Ai qua C1 mà quá `walk_s` không thấy ra ở C2 thì thôi tính. C2 thấy người khi zíc zắc **đang trống** = người đi **ngược** từ trong ra: **ngắt bơm ngay**, C1 không đếm, không bật bơm trong 5 s. Tắt C2 trong 2 khung giờ vào ca (mặc định 06:30–07:30 và 13:30–14:15); lúc đó bơm chạy theo C1 và tắt sau `walk_s`.
 - **Cửa qua khu sạch** (trước đây gọi T1): sau ô tắm cuối, **không khóa**. S3 chỉ thông báo bằng loa (thêm đèn xanh/đỏ nếu lắp) và đếm người qua bằng cảm biến (tùy chọn).
 
 **Một chu kỳ nhóm (mỗi cửa một chu kỳ riêng; 2 cửa Nam/Nữ thì ô và lối vào nhóm 2 thuộc cửa 2):**
@@ -198,7 +199,7 @@ Trên trang Hub (Giám sát & điều khiển, chọn bộ trung tâm S3), khung
 | Người đi ngược ra lối vào | C2 cuối zíc zắc báo → ngắt bơm ngay, C1 không đếm, không bật bơm trong 5 s (ngoài 2 khung giờ vào ca) |
 | Bình dung dịch sát trùng sắp hết (phao, tùy chọn) | Không bật bơm (bảo vệ bơm) nhưng vẫn đếm người, loa nhắc, app nhận thông báo |
 | Node mất tín hiệu quá 1 phút | App nhận thông báo loại **Thiết bị**. Ô lỗi vẫn chặn mời qua; dùng "Xóa lỗi ô" nếu ô hỏng |
-| Cảm biến của ô hỏng (bản 2.2) | Đèn đỏ ở ô chớp mã: **4 nhanh 2 chậm** = lỗi cảm biến lưu lượng (có người liên tục `flow_err_s` giây, mặc định 120, mà không có xung; hoặc đọc > 40 L/phút), **2 nhanh 3 chậm** = lỗi radar (RD-03 không trả lời UART 2 lần hỏi liên tiếp, hỏi mỗi 20 s khi ô trống). App nhận thông báo loại **Thiết bị**, hết lỗi tự tắt |
+| Cảm biến của ô hỏng (bản 2.3) | Đèn đỏ ở ô chớp mã: **4 nhanh 2 chậm** = lỗi cảm biến lưu lượng (có người liên tục `flow_err_s` giây, mặc định 120, mà không có xung; hoặc đọc > 40 L/phút), **2 nhanh 3 chậm** = lỗi radar (RD-03 không trả lời UART 2 lần hỏi liên tiếp, hỏi mỗi 20 s khi ô trống). App nhận thông báo loại **Thiết bị**, hết lỗi tự tắt |
 | C3 mất kết nối với S3 | Đèn đỏ ở ô (và ở lối vào) chớp **3 nhanh 1 chậm**; ô vẫn tính đạt/không đạt, gửi lại khi có kết nối. Nhiều lỗi cùng lúc thì chớp lần lượt từng mã |
 | Mất mạng Hub | S3 vẫn chạy chu kỳ, ghi sự kiện vào flash (tối đa 2000), có mạng thì gửi lần lượt |
 
@@ -207,7 +208,7 @@ Trên trang Hub (Giám sát & điều khiển, chọn bộ trung tâm S3), khung
 | Thiết bị | Ô tắm | Lối vào zíc zắc |
 |---|---|---|
 | Radar RD-03 OT1 (ô tắm) / **C1 Omron E3JK-DR11** qua opto PC817 | GPIO3 | GPIO3 |
-| **C2** cuối zíc zắc (E3JK qua PC817, hoặc tia hồng ngoại NPN; chạm GND = có người) | – | GPIO4 |
+| **C2** cuối zíc zắc, đếm người ra (E3JK qua PC817; chạm GND = có người) | – | GPIO4 |
 | RD-03 TX → C3 / C3 → RD-03 RX (UART cài radar) | GPIO20 / GPIO5 | – |
 | YF-S201 dây vàng qua chia áp 10k/20k | GPIO1 | – |
 | MOSFET hoặc relay **bơm phun** (ô tắm không dùng van từ bản 2.2) | – | GPIO0 |
@@ -217,7 +218,7 @@ Trên trang Hub (Giám sát & điều khiển, chọn bộ trung tâm S3), khung
 
 **Đấu Omron E3JK-DR11** (phản xạ khuếch tán, tầm 2,5 m, nguồn 24–240 V AC/DC, ngõ ra relay SPDT 3 tiếp điểm Ta/Tb/Tc): cấp nguồn riêng cho cảm biến (dây nâu/xanh, 24 V DC hoặc 220 V AC), **không nối dây nguồn của cảm biến vào mạch C3**. Relay của E3JK cần dòng tối thiểu **10 mA ở 5 V**, nên **không nối tiếp điểm thẳng vào GPIO**: đấu qua opto **PC817** như sơ đồ: +5V → 330 Ω → PC817 chân 1, chân 2 → Tb (thường mở, dây đỏ); Tc (chân chung, dây đen) → GND; PC817 chân 4 → GPIO (kéo lên 3V3 qua 10 k, tụ 100 nF xuống GND), chân 3 → GND. Ta (thường đóng, dây trắng) để trống. Màu dây theo bảng của nhà phân phối, cần đối chiếu nhãn cáp. Đặt công tắc **Light-ON**, dùng đồng hồ xác nhận Tb đóng với Tc khi có người (có người = GPIO mức THẤP, mặc định của firmware lối vào; ngược lại gõ `c1muc 1` hoặc chọn "mức CAO" trên Hub). Lắp C1 ngang hông người (~1 m), chiếu ngang lối đi, chỉnh núm độ nhạy để không bắt tường đối diện. C2 cùng loại đặt ở cuối đường zíc zắc. Cảm biến đếm người qua cửa khu sạch trên S3 đấu giống hệt.
 
-**Sơ đồ nguyên lý đấu nối từng mạch (bản 2.2):** [docs/so_do_dau_noi/so_do_dau_noi_2_2.pdf](docs/so_do_dau_noi/so_do_dau_noi_2_2.pdf) (3 trang A3: C3 ô tắm, C3 lối vào zíc zắc, S3 trung tâm + cửa qua khu sạch).
+**Sơ đồ nguyên lý đấu nối từng mạch (bản 2.3):** [docs/so_do_dau_noi/so_do_dau_noi_2_3.pdf](docs/so_do_dau_noi/so_do_dau_noi_2_3.pdf) (3 trang A3: C3 ô tắm, C3 lối vào zíc zắc, S3 trung tâm + cửa qua khu sạch).
 
 **Chân S3 N16R8** (`gateway_config.h`): loa MAX98357A BCLK15 LRC16 DIN7, OLED SDA41 SCL42; **cảm biến đếm người qua cửa khu sạch** cửa 1 GPIO10, cửa 2 GPIO14 (E3JK qua opto PC817 như trên, hoặc tia hồng ngoại NPN; chạm GND = có người; 2 lần cắt tia cách nhau dưới 0,5 s tính là 1 người; không lắp thì đặt "Có cảm biến đếm người qua cửa khu sạch" = 0); đèn xanh GPIO39, đỏ GPIO40 (tùy chọn). Bản 2.1 không còn relay khóa, công tắc cửa, nút mở và còi.
 

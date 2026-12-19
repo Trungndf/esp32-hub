@@ -14,7 +14,8 @@
  *    + Đã mời qua: đếm người qua cửa khu sạch (cảm biến đếm). Qua đủ = số vào (hoặc hết grp_release_s) => loa
  *      "mời nhóm tiếp theo", ghi bản ghi chu kỳ lên Hub. Người qua C1 lúc đó => chu kỳ mới.
  *    + Có người qua cửa khu sạch khi CHƯA được mời => loa "chưa được qua khu sạch", báo app, ghi vào chu kỳ.
- *    + C2 (cuối lối zíc zắc) do node lối vào xử lý. S3 tắt C2 trong 2 khung giờ vào ca (cài trên Hub).
+ *    + Lối zíc zắc: C1 (đầu) đếm vào + bật bơm, C2 (cuối) đếm ra, bơm chạy khi còn người bên trong (node lối vào xử lý).
+ *      C2 thấy người khi zíc zắc trống = người đi ngược => ngắt bơm. S3 tắt C2 trong 2 khung giờ vào ca (cài trên Hub).
  *    + Trên Hub có lệnh cho qua cưỡng bức / xóa lỗi ô / hủy chu kỳ.
  *  - Mọi sự kiện (lượt tắm, không đạt, chu kỳ nhóm...) ghi vào flash (LittleFS) trước rồi
  *    gửi Hub, chỉ xóa khi Hub trả event_ack => mất mạng vẫn không mất dữ liệu (tối đa 2000 sự kiện).
@@ -36,7 +37,7 @@
 #include "oled.h"
 
 #define FW_NAME "shower-gateway"
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.3.0"
 using namespace sl;
 
 HubClient hub;
@@ -795,6 +796,7 @@ static void addTelemetry(JsonObject t) {
       t[px + "pump"] = (n.st.flags & F_PUMPING) != 0;
       t[px + "pump_left_s"] = n.st.water_dl / 10;
       t[px + "walking"] = n.st.flow_clpm;
+      t[px + "out"] = n.st.nopres_ds;
       t[px + "group"] = n.group;
       t[px + "radar_high"] = (n.st.setupFlags & SF_RADAR_HIGH) != 0;
       t[px + "level_gnd_low"] = (n.st.setupFlags & SF_LEVEL_GND_LOW) != 0;

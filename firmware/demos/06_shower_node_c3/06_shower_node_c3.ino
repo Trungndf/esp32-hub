@@ -15,11 +15,11 @@
  *    Lỗi lưu lượng: có người liên tục flow_err_s giây (cài trên Hub, mặc định 120) mà không có xung nào,
  *    hoặc đọc được trên 40 L/phút. Lỗi radar: RD-03 không trả lời qua UART 2 lần hỏi liên tiếp.
  * Vai trò "loivao" (lối vào zíc zắc, thay trạm xà phòng):
- *  - C1 = Omron E3JK-DR11 ở cửa lối vào (GPIO3): mỗi người đi qua => báo S3 "thêm 1 người vào" và bật bơm
- *    phun sát trùng spray_s giây (người sau nối dài thêm).
- *  - C2 ở cuối đường zíc zắc (GPIO4): người đi NGƯỢC từ khu trong ra => ngắt bơm ngay, C1 không đếm, không bật
- *    bơm trong c2_hold_s giây. Người đi xuôi cũng qua C2 nhưng được nhận ra nhờ đã qua C1 trong walk_s giây.
- *    S3 tắt C2 trong khung giờ vào ca (cài trên Hub).
+ *  - Mỗi điểm chỉ MỘT cảm biến Omron E3JK-DR11, vừa đếm vừa điều khiển bơm phun sát trùng:
+ *    C1 đầu zíc zắc (GPIO3): bị che => bật bơm; đi qua => đếm 1 người vào, báo S3.
+ *    C2 cuối zíc zắc (GPIO4): đếm người ra khỏi zíc zắc. Bơm chạy khi còn người trong zíc zắc; người cuối ra
+ *    thì chạy thêm spray_s giây rồi tắt. C2 thấy người mà zíc zắc đang trống => người đi NGƯỢC từ khu trong ra:
+ *    ngắt bơm, C1 không đếm/không bật bơm trong c2_hold_s giây. S3 tắt C2 trong khung giờ vào ca.
  *  - Phao báo mức bình (tùy chọn): sắp hết => không bật bơm (bảo vệ bơm) nhưng vẫn đếm người, báo Hub/app.
  *
  * Cài đặt qua Serial 115200 (gõ "help"): vaitro o|loivao, so <1-30>, phong <1-255>, nhom <1|2>,
@@ -36,7 +36,7 @@
 #include "node_config.h"
 #include "rd03.h"
 
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.3.0"
 using namespace sl;
 
 // ------------------------------------------------------------------ cấu hình ----
@@ -485,11 +485,13 @@ static void stallTick(uint32_t now, float dt) {
 }
 
 // ------------------------------------------- LỐI VÀO ZÍC ZẮC (C1 + C2 + bơm phun) ----
-// C1 (cửa lối vào): người đi qua (tia bị che rồi hết che) => đếm 1 lượt vào, báo S3, bật bơm spray_s giây.
-// C2 (cuối zíc zắc): mọi người đi xuôi đều qua C2, nên firmware phân biệt hướng theo thứ tự:
-//   - có người C1 đã đếm trong vòng walk_s giây (và đã qua ít nhất 1,5 s) => người đi xuôi, bỏ qua;
-//   - không có => người đi ngược từ khu trong ra: NGẮT BƠM ngay, C1 không đếm/không bật bơm trong c2_hold_s.
-// S3 tắt C2 trong khung giờ vào ca (cài trên Hub): lúc đó C2 không làm gì.
+// Mỗi điểm chỉ MỘT cảm biến Omron E3JK-DR11, vừa đếm vừa điều khiển bơm (từ 2.3):
+// C1 (đầu zíc zắc): bị che => bật bơm ngay; người đi qua (hết che) => đếm 1 người VÀO zíc zắc, báo S3.
+// C2 (cuối zíc zắc): người đi xuôi (đã qua C1 trong walk_s giây, ít nhất 1,5 s) => đếm 1 người RA khỏi zíc zắc.
+// Bơm chạy suốt khi còn người trong zíc zắc (vào C1 mà chưa ra C2), người cuối ra C2 thì bơm chạy thêm spray_s
+// rồi tắt. Ai vào C1 mà quá walk_s không thấy ra ở C2 (quay lại, hoặc C2 tắt) thì thôi tính.
+// C2 bị che mà không có ai trong zíc zắc => người đi NGƯỢC từ khu trong ra: ngắt bơm, C1 không đếm c2_hold_s giây.
+// S3 tắt C2 trong khung giờ vào ca (cài trên Hub): lúc đó bơm chạy theo C1, tắt sau walk_s giây.
 enum SoapState : uint8_t { SP_IDLE, SP_SPRAYING };
 static const char *SOAP_STATE_NAME[] = {"cho", "dang_phun"};
 struct InSensor {
@@ -508,7 +510,7 @@ struct EntrySt {
   InSensor c1, c2;
   bool pumping = false, levelLow = false, levelRaw = false;
   uint32_t pumpUntil = 0, levelChangedMs = 0, primeUntil = 0, c2Ms = 0, c1LastMs = 0, c1OnMs = 0;
-  uint16_t people = 0, c2Count = 0;
+  uint16_t people = 0, c2Count = 0, outCount = 0;
   uint32_t walk[WALK_Q]; uint8_t wn = 0;   // thời điểm các người đã qua C1, chưa tới C2 (cũ trước)
 } sp;
 int simC1 = -1;
@@ -541,8 +543,15 @@ static void entryC1(uint32_t now) {
   enqueue(e, 0);
   Serial.printf("[lv] C1: them 1 nguoi vao (tong %u)%s\n", sp.people, sp.levelLow ? ", binh SAP HET: khong bat bom" : "");
   if (sp.levelLow) { say(SAY_SOAP_LOW); return; }
-  sp.pumpUntil = now + cfg.spray_ds * 100UL;
-  if (!sp.pumpUntil) sp.pumpUntil = 1;
+  sp.pumpUntil = 0;              // bơm chạy tới khi người cuối ra khỏi zíc zắc ở C2
+  sp.state = SP_SPRAYING;
+  statusDirty = true;
+}
+
+// C1 vừa bị che: bật bơm ngay để phun cả lúc người đang đi qua
+static void entryC1Cover(uint32_t now) {
+  sp.c1OnMs = now;
+  if (c2Blocking(now) || sp.levelLow) return;
   sp.state = SP_SPRAYING;
   statusDirty = true;
 }
@@ -553,7 +562,13 @@ static void entryC2(uint32_t now) {
   if (sp.wn && now - sp.walk[0] >= C2_FWD_MIN_MS) {   // người đi xuôi vừa ra khỏi zíc zắc
     memmove(sp.walk, sp.walk + 1, (sp.wn - 1) * sizeof(uint32_t));
     sp.wn--;
-    Serial.printf("[lv] C2: nguoi di xuoi ra khoi zic zac (con %u nguoi tren duong)\n", sp.wn);
+    sp.outCount++;
+    Serial.printf("[lv] C2: 1 nguoi ra khoi zic zac (ra %u, con %u nguoi tren duong)\n", sp.outCount, sp.wn);
+    if (!sp.wn && sp.state == SP_SPRAYING) {   // người cuối đã ra: bơm chạy thêm spray_s rồi tắt
+      sp.pumpUntil = now + cfg.spray_ds * 100UL;
+      if (!sp.pumpUntil) sp.pumpUntil = 1;
+    }
+    statusDirty = true;
     return;
   }
   Serial.printf("[lv] C2: nguoi di NGUOC ra => ngat bom, C1 tam khong dem %u s\n", cfg.c2Hold_s);
@@ -584,7 +599,7 @@ static void entryTick(uint32_t now) {
   bool c1raw = simC1 >= 0 ? simC1 : digitalRead(PIN_C1) == (su.radarHigh ? HIGH : LOW);
   int e1 = sp.c1.update(c1raw, now);
   if (e1) statusDirty = true;
-  if (e1 > 0) sp.c1OnMs = now;
+  if (e1 > 0) entryC1Cover(now);
   if (e1 < 0) entryC1(now);
   // C2: chạm GND = có người
   bool c2raw = simC2 >= 0 ? simC2 : digitalRead(PIN_C2) == LOW;
@@ -595,7 +610,10 @@ static void entryTick(uint32_t now) {
   walkPrune(now);   // người qua C1 quá walk_s mà chưa thấy ở C2 thì thôi theo dõi
   if (wn != sp.wn) statusDirty = true;
   // bơm
-  if (sp.state == SP_SPRAYING && (int32_t)(sp.pumpUntil - now) <= 0) { sp.state = SP_IDLE; sp.pumpUntil = 0; statusDirty = true; }
+  // bơm chạy khi: C1 đang bị che (tối đa C1_STUCK_MS), còn người trong zíc zắc, hoặc đang chạy thêm sau người cuối
+  bool c1Held = sp.c1.on && now - sp.c1OnMs < C1_STUCK_MS && !c2Blocking(now);
+  bool tail = sp.pumpUntil && (int32_t)(sp.pumpUntil - now) > 0;
+  if (sp.state == SP_SPRAYING && !c1Held && !sp.wn && !tail) { sp.state = SP_IDLE; sp.pumpUntil = 0; statusDirty = true; }
   if (sp.primeUntil && (int32_t)(sp.primeUntil - now) <= 0) sp.primeUntil = 0;
   setPump((sp.state == SP_SPRAYING && !sp.levelLow) || sp.primeUntil != 0);
 }
@@ -619,7 +637,8 @@ static void sendStatus() {
               (sp.c2.on ? F_C2 : 0) | (cfg.c2On ? F_C2_ON : 0);
     s.count = sp.people;
     s.fails = min<uint16_t>(sp.c2Count, 255);     // lối vào: số lần C2 báo người đi ngược ra
-    s.water_dl = sp.state == SP_SPRAYING && sp.pumpUntil ? (uint16_t)min<uint32_t>((sp.pumpUntil - millis()) / 100, 65535) : 0;   // 1/10 giây bơm còn chạy
+    s.water_dl = sp.state == SP_SPRAYING && sp.pumpUntil && (int32_t)(sp.pumpUntil - millis()) > 0 ? (uint16_t)min<uint32_t>((sp.pumpUntil - millis()) / 100, 65535) : 0;   // 1/10 giây bơm còn chạy thêm
+    s.nopres_ds = sp.outCount;                     // lối vào: số người C2 đếm ra khỏi zíc zắc
     s.flow_clpm = sp.wn;                          // lối vào: số người đang trên đường zíc zắc
   }
   s.setupFlags = (su.radarHigh ? SF_RADAR_HIGH : 0) | (su.levelLowWhenLow ? SF_LEVEL_GND_LOW : 0);
@@ -759,8 +778,8 @@ static void printStatus() {
                   STATE_NAME[st.state], st.present, st.flowing, st.lpm, st.validL, cfg.target_dl / 10.0f,
                   st.noPresS, st.passes, st.fails, st.flowErr, rds.err);
   else
-    Serial.printf("  %s C1=%d bom=%d binh=%s, C1 dem %u nguoi, dang tren zic zac %u | C2 %s (%s), bao nguoc %u lan\n", SOAP_STATE_NAME[sp.state],
-                  sp.c1.on, sp.pumping, sp.levelLow ? "SAP HET" : "ok", sp.people, sp.wn,
+    Serial.printf("  %s C1=%d bom=%d binh=%s, C1 dem vao %u, C2 dem ra %u, dang tren zic zac %u | C2 %s (%s), bao nguoc %u lan\n", SOAP_STATE_NAME[sp.state],
+                  sp.c1.on, sp.pumping, sp.levelLow ? "SAP HET" : "ok", sp.people, sp.outCount, sp.wn,
                   cfg.c2On ? "BAT" : "TAT", sp.c2.on ? "CO NGUOI" : "trong", sp.c2Count);
   Serial.printf("  hang doi gui S3: %d\n", qn);
   if (!isStall()) {}

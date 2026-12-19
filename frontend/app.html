@@ -300,7 +300,7 @@ function extrasOf(d) {
     let m = /^xp(\d+)_state$/.exec(k);
     if (m) { const g = x => t['xp' + m[1] + '_' + x];
       const entry = g('walking') !== undefined;
-      out.push(`${entry ? '🚶 Lối vào' : '🧴 Trạm'} ${m[1]}: ${!g('online') ? '<b style="color:var(--err)">mất kết nối</b>' : g('level_low') ? '<b style="color:var(--err)">sắp hết dung dịch</b>' : g('state') === 'dang_phun' ? 'đang phun' : 'sẵn sàng'}${g('sprays') ? ` · ${g('sprays')} lượt phun` : ''}${entry && g('people') ? ` · C1 đếm ${g('people')} người` : ''}`); }
+      out.push(`${entry ? '🚶 Lối vào' : '🧴 Trạm'} ${m[1]}: ${!g('online') ? '<b style="color:var(--err)">mất kết nối</b>' : g('level_low') ? '<b style="color:var(--err)">sắp hết dung dịch</b>' : g('state') === 'dang_phun' ? 'đang phun' : 'sẵn sàng'}${g('sprays') ? ` · ${g('sprays')} lượt phun` : ''}${entry && g('people') ? ` · vào ${g('people')}${g('out') !== undefined ? `, ra ${g('out')}` : ''}${g('walking') ? `, còn ${g('walking')} trong zíc zắc` : ''}` : ''}`); }
     m = /^d(\d+)_grp_state$/.exec(k);
     if (m) { const g = x => t['d' + m[1] + '_grp_' + x], st = g('state');
       out.push(`🚪 Cửa ${m[1]}: ${st === 'dang_tam' ? (g('block') === 'cho_het_gio' ? `đang tắm, còn ${Math.ceil((g('left_s') || 0) / 60)} phút` : '<b style="color:var(--err)">chưa được qua khu sạch</b>') : st === 'duoc_qua' || st === 'mo_cua' ? `đã mời qua khu sạch (${g('out') || 0}/${g('in') || 0})` : 'chờ nhóm mới'}${g('early') ? ` · <b style="color:var(--err)">${g('early')} lần qua sớm</b>` : ''}`); }

@@ -31,7 +31,7 @@ static const uint8_t OUT_PINS[2] = {10, 14};   // cửa 1 GPIO10, cửa 2 (nam/n
 #define DEF_NOPRES_S        5.0f
 #define DEF_SESSION_END_S  30.0f
 #define DEF_FAIL_REPEAT_S  10.0f
-#define DEF_SPRAY_S        15.0f    // lối vào: bơm phun chạy chừng này giây sau mỗi người qua C1
+#define DEF_SPRAY_S         5.0f    // lối vào: bơm chạy thêm chừng này giây sau khi người cuối ra khỏi zíc zắc (C2)
 #define DEF_FLOW_ERR_S    120.0f    // ô tắm: có người liên tục mà không có xung lưu lượng quá chừng này giây => lỗi cảm biến (0 = tắt)
 #define DEF_WALK_S         20.0f    // lối vào: đi hết đường zíc zắc (C1 -> C2) tối đa chừng này giây
 #define DEF_VOLUME         80.0f    // âm lượng loa (%)

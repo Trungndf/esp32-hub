@@ -1,8 +1,8 @@
 // Node ESP32-C3 SuperMini của hệ thống tắm: một firmware cho cả 2 vai trò
 //   - "o"      : ô tắm (chỉ radar RD-03 + cảm biến lưu lượng YF-S201; đèn xanh báo đạt, đèn đỏ chớp mã lỗi)
-//   - "loivao" : lối vào zíc zắc trước phòng tắm: cảm biến C1 (Omron E3JK-DR11) ở cửa lối vào đếm người
-//                vào và bật bơm phun sát trùng; cảm biến C2 ở cuối đường zíc zắc ngắt bơm khi có người
-//                đi ngược từ khu trong ra ngoài. Phao báo mức bình dung dịch (tùy chọn).
+//   - "loivao" : lối vào zíc zắc: mỗi đầu MỘT cảm biến Omron E3JK-DR11 vừa đếm vừa điều khiển bơm phun:
+//                C1 (đầu) đếm người vào + bật bơm, C2 (cuối) đếm người ra; bơm chạy khi còn người trong
+//                zíc zắc. C2 thấy người khi zíc zắc trống = người đi ngược => ngắt bơm. Phao bình (tùy chọn).
 // Không dùng thẻ RFID: S3 tính chu kỳ nhóm và đọc loa ở cửa qua khu sạch.
 // Vai trò, số node, số phòng, khóa phòng... cài qua Serial (115200) và lưu trong flash, xem README.
 // KHÔNG dùng GPIO2/8/9 (chân strapping, GPIO8 là LED onboard), GPIO18/19 (USB nạp code).
@@ -26,9 +26,9 @@
 // Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY SPDT (Ta/Tb/Tc).
 // Relay cần tối thiểu 10 mA / 5 V => đấu qua opto PC817: +5V -330R- PC817(1), PC817(2) - Tb (NO, đỏ), Tc (COM, đen) - GND;
 // PC817(4) -> GPIO (10k lên 3V3 + 100 nF xuống GND), PC817(3) -> GND. Light-ON: có người = mức THẤP.
-// KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_2.pdf
-#define PIN_C1            3   // C1 ở cửa lối vào: đếm lượt vào + bật bơm (mặc định chạm GND = có người, đổi bằng "c1muc 1")
-#define PIN_C2            4   // C2 ở cuối đường zíc zắc: người đi ngược ra => ngắt bơm (chạm GND = có người)
+// KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_3.pdf
+#define PIN_C1            3   // C1 đầu zíc zắc: bị che => bật bơm, đi qua => đếm vào (mặc định chạm GND = có người, đổi bằng "c1muc 1")
+#define PIN_C2            4   // C2 cuối zíc zắc: đếm người ra khỏi zíc zắc; zíc zắc trống mà bị che = đi ngược => ngắt bơm (chạm GND = có người)
 #define PIN_PUMP          0   // MOSFET / relay bơm phun sát trùng 12-24V
 #define PIN_LEVEL         21  // phao báo mức bình (nối GND, dùng pull-up nội). Mặc định chạm GND = sắp hết. Không lắp thì để trống.
 
@@ -47,7 +47,7 @@
 #define DEF_NOPRES_S         5.0f   // xả nước khi không có người quá chừng này giây => KHÔNG ĐẠT
 #define DEF_SESSION_END_S   30      // không người (và không nước) bao lâu thì kết thúc lượt
 #define DEF_FAIL_REPEAT_S   10
-#define DEF_SPRAY_S         15.0f   // bơm phun chạy chừng này giây sau mỗi người qua C1 (người sau nối dài thêm)
+#define DEF_SPRAY_S          5.0f   // bơm chạy thêm chừng này giây sau khi người cuối ra khỏi zíc zắc (C2)
 #define DEF_WALK_S          20.0f   // đi hết đường zíc zắc (C1 -> C2) tối đa chừng này giây
 #define DEF_FLOW_ERR_S     120      // có người liên tục mà cảm biến lưu lượng không ra xung quá chừng này giây => lỗi (0 = tắt)
 #define DEF_C2_HOLD_S        5      // C2 thấy người đi ngược ra: C1 không đếm/không bật bơm trong chừng này giây
@@ -57,6 +57,7 @@
 #define PRESENCE_HOLD_MS    1000    // mất tín hiệu radar ngắn hơn chừng này vẫn coi là có người
 #define SENSOR_DEBOUNCE_MS    40    // lọc dội tiếp điểm relay của E3JK (thời gian đáp ứng cảm biến 20 ms)
 #define C1_MIN_GAP_MS        600    // 2 lượt C1 cách nhau ít hơn chừng này coi là 1 người
+#define C1_STUCK_MS        30000    // C1 bị che liên tục quá chừng này (vật cản) thì không giữ bơm nữa
 #define C2_FWD_MIN_MS       1500    // người đi xuôi phải mất ít nhất chừng này từ C1 tới C2
 #define LEVEL_DEBOUNCE_MS   3000
 #define FLOW_MAX_LPM        40.0f   // lưu lượng đọc được trên mức này (vòi sen không thể đạt) => lỗi cảm biến lưu lượng
