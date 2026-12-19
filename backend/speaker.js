@@ -19,6 +19,7 @@ const EVENTS = {
   door_alarm: { name: 'Cửa khu sạch mở quá lâu', template: 'Chú ý, cửa {cua} đang mở quá lâu.', enabled: true },
   soap_low:   { name: 'Bình sát trùng lối vào sắp hết', template: 'Bình sát trùng ở lối vào số {tram} sắp hết dung dịch.', enabled: true },
   node_lost:  { name: 'Node mất kết nối', template: '{node} mất kết nối với bộ trung tâm.', enabled: false },
+  sensor_fault: { name: 'Ô tắm lỗi cảm biến', template: 'Ô tắm số {o} bị lỗi {cambien}, đề nghị kiểm tra.', enabled: false },
 };
 
 // ---------------------------------------------------------------- âm thanh ----

@@ -14,6 +14,7 @@ class Rd03 {
   static constexpr uint8_t GATES = 16;
   uint16_t distCm = 0;          // khoảng cách mục tiêu đọc được ở chế độ thường (0 = chưa có)
   uint32_t distAt = 0;
+  uint32_t rxAt = 0;            // lần cuối nhận được byte nào từ radar (để phát hiện lỗi radar)
 
   void begin(HardwareSerial &s, int rx, int tx) { s_ = &s; s_->begin(115200, SERIAL_8N1, rx, tx); }
 
@@ -47,6 +48,7 @@ class Rd03 {
     while (s_->available()) {
       int c = s_->read();
       if (c < 0) break;
+      rxAt = now;   // radar còn gửi dữ liệu qua UART
       if (c == '\n' || c == '\r') { line_[ln_] = 0; parseLine(now); ln_ = 0; }
       else if (ln_ < sizeof(line_) - 1) line_[ln_++] = (char)c;
       else ln_ = 0;

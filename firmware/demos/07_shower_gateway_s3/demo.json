@@ -1,7 +1,7 @@
 {
  "id": "shower-gateway",
  "name": "Hệ thống tắm – bộ trung tâm S3 (loa, cửa qua khu sạch, chuyển dữ liệu lên Hub)",
- "version": "2.1.0",
+ "version": "2.2.0",
  "needsWifi": true,
  "targets": [
   "esp32s3-n16r8"

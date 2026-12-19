@@ -1,5 +1,5 @@
 // Node ESP32-C3 SuperMini của hệ thống tắm: một firmware cho cả 2 vai trò
-//   - "o"      : ô tắm (radar RD-03 + cảm biến lưu lượng YF-S201 + van điện từ)
+//   - "o"      : ô tắm (chỉ radar RD-03 + cảm biến lưu lượng YF-S201; đèn xanh báo đạt, đèn đỏ chớp mã lỗi)
 //   - "loivao" : lối vào zíc zắc trước phòng tắm: cảm biến C1 (Omron E3JK-DR11) ở cửa lối vào đếm người
 //                vào và bật bơm phun sát trùng; cảm biến C2 ở cuối đường zíc zắc ngắt bơm khi có người
 //                đi ngược từ khu trong ra ngoài. Phao báo mức bình dung dịch (tùy chọn).
@@ -12,13 +12,21 @@
 // ---- Ô tắm ----
 #define PIN_RADAR    3    // RD-03 chân OT1 (mặc định mức CAO = có người, đổi bằng lệnh "radar 0")
 #define PIN_FLOW     1    // YF-S201 dây vàng qua cầu chia áp 10k/20k (5V -> 3,3V)
-#define PIN_VALVE    0    // cổng MOSFET van điện từ 12V thường đóng (qua 100 ohm, kéo xuống 10k)
+#define PIN_LED_OK   6    // đèn LED XANH: sáng liên tục khi lượt tắm ĐẠT (mức CAO = sáng, qua 330 ohm hoặc MOSFET cho đèn 12V)
+#define PIN_LED_ERR  7    // đèn LED ĐỎ: chớp mã lỗi (mức CAO = sáng)
+//   3 nhanh + 1 chậm = mất kết nối C3 - S3 | 4 nhanh + 2 chậm = lỗi cảm biến lưu lượng | 2 nhanh + 3 chậm = lỗi radar
+//   Nhiều lỗi cùng lúc: lần lượt chớp từng mã. Không có lỗi: tắt.
+#define BLINK_FAST_ON_MS   200
+#define BLINK_FAST_OFF_MS  200
+#define BLINK_SLOW_ON_MS   800
+#define BLINK_SLOW_OFF_MS  400
+#define BLINK_GAP_MS      1600    // nghỉ giữa 2 lần lặp mã
 
 // ---- Lối vào zíc zắc ----
 // Omron E3JK-DR11: phản xạ khuếch tán 2,5 m, nguồn 24-240 V AC/DC, ngõ ra RELAY SPDT (Ta/Tb/Tc).
 // Relay cần tối thiểu 10 mA / 5 V => đấu qua opto PC817: +5V -330R- PC817(1), PC817(2) - Tb (NO, đỏ), Tc (COM, đen) - GND;
 // PC817(4) -> GPIO (10k lên 3V3 + 100 nF xuống GND), PC817(3) -> GND. Light-ON: có người = mức THẤP.
-// KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_1.pdf
+// KHÔNG nối dây nguồn của cảm biến vào mạch C3. Sơ đồ: docs/so_do_dau_noi/so_do_dau_noi_2_2.pdf
 #define PIN_C1            3   // C1 ở cửa lối vào: đếm lượt vào + bật bơm (mặc định chạm GND = có người, đổi bằng "c1muc 1")
 #define PIN_C2            4   // C2 ở cuối đường zíc zắc: người đi ngược ra => ngắt bơm (chạm GND = có người)
 #define PIN_PUMP          0   // MOSFET / relay bơm phun sát trùng 12-24V
@@ -41,6 +49,7 @@
 #define DEF_FAIL_REPEAT_S   10
 #define DEF_SPRAY_S         15.0f   // bơm phun chạy chừng này giây sau mỗi người qua C1 (người sau nối dài thêm)
 #define DEF_WALK_S          20.0f   // đi hết đường zíc zắc (C1 -> C2) tối đa chừng này giây
+#define DEF_FLOW_ERR_S     120      // có người liên tục mà cảm biến lưu lượng không ra xung quá chừng này giây => lỗi (0 = tắt)
 #define DEF_C2_HOLD_S        5      // C2 thấy người đi ngược ra: C1 không đếm/không bật bơm trong chừng này giây
 
 #define DEF_PULSES_PER_L   450.0f   // YF-S201: F(Hz) = 7,5 x Q(L/phút) => 450 xung mỗi lít
@@ -50,6 +59,11 @@
 #define C1_MIN_GAP_MS        600    // 2 lượt C1 cách nhau ít hơn chừng này coi là 1 người
 #define C2_FWD_MIN_MS       1500    // người đi xuôi phải mất ít nhất chừng này từ C1 tới C2
 #define LEVEL_DEBOUNCE_MS   3000
+#define FLOW_MAX_LPM        40.0f   // lưu lượng đọc được trên mức này (vòi sen không thể đạt) => lỗi cảm biến lưu lượng
+#define FLOW_MAX_HOLD_MS    5000
+#define RD_SILENT_MS       10000    // radar không gửi gì qua UART chừng này => hỏi thử radar
+#define RD_PROBE_MS        20000    // chu kỳ hỏi thử radar (chỉ khi ô trống, không có người)
+#define RD_PROBE_FAILS         2    // hỏi thử hỏng liên tiếp chừng này lần => lỗi radar
 
 #define TICK_MS          100
 #define STATUS_MS       2000        // chu kỳ gửi trạng thái về S3

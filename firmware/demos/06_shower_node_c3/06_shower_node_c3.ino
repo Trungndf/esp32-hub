@@ -5,10 +5,15 @@
  * mọi gói có mã xác thực HMAC theo khóa phòng. S3 đọc loa, tính chu kỳ nhóm, thông báo ở cửa qua
  * khu sạch và chuyển dữ liệu lên Hub.
  *
- * Vai trò "o" (ô tắm): van luôn mở. Chỉ tính nước (YF-S201, Q = F/7,5 L/phút) khi radar báo có người.
+ * Vai trò "o" (ô tắm): chỉ dùng radar RD-03 và cảm biến lưu lượng (không van). Chỉ tính nước (YF-S201,
+ * Q = F/7,5 L/phút) khi radar báo có người.
  *  - Xả nước khi không có người quá nopres_s giây => KHÔNG ĐẠT, loa đọc "tắm chưa đạt, yêu cầu tắm lại",
  *    tắm lại từ đầu. Đủ target_l lít => ĐẠT. Hết lượt => gửi bản ghi lượt tắm.
  *  - S3 chỉ đọc loa mời nhóm qua khu sạch khi mọi ô của nhóm đều đạt (xem demo 07).
+ *  - Đèn XANH (GPIO6) sáng liên tục khi lượt tắm đạt. Đèn ĐỎ (GPIO7) chớp mã lỗi:
+ *      3 nhanh + 1 chậm = mất kết nối với S3; 4 nhanh + 2 chậm = lỗi cảm biến lưu lượng; 2 nhanh + 3 chậm = lỗi radar.
+ *    Lỗi lưu lượng: có người liên tục flow_err_s giây (cài trên Hub, mặc định 120) mà không có xung nào,
+ *    hoặc đọc được trên 40 L/phút. Lỗi radar: RD-03 không trả lời qua UART 2 lần hỏi liên tiếp.
  * Vai trò "loivao" (lối vào zíc zắc, thay trạm xà phòng):
  *  - C1 = Omron E3JK-DR11 ở cửa lối vào (GPIO3): mỗi người đi qua => báo S3 "thêm 1 người vào" và bật bơm
  *    phun sát trùng spray_s giây (người sau nối dài thêm).
@@ -23,14 +28,15 @@
  * rdhieuchinh (tự tính ngưỡng khi ô trống, nên xả nước để radar học cả nhiễu tia nước), rdgoc (ngưỡng gốc).
  * Mọi mục radar cũng cài được trên Hub (khung "Cài node C3").
  *
- * Giả lập khi chưa có cảm biến: gia nguoi 1|0, gia nuoc <L/phút>, gia muc 1|0, gia c1 1|0, gia c2 1|0, gia tat.
+ * Giả lập khi chưa có cảm biến: gia nguoi 1|0, gia nuoc <L/phút>, gia muc 1|0, gia c1 1|0, gia c2 1|0,
+ * gia rd 0|1 (0 = radar hỏng), gia tat.
  */
 #include <Preferences.h>
 #include <ShowerLink.h>
 #include "node_config.h"
 #include "rd03.h"
 
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.2.0"
 using namespace sl;
 
 // ------------------------------------------------------------------ cấu hình ----
@@ -42,7 +48,7 @@ struct NodeSetup {
   float pulsesPerL = DEF_PULSES_PER_L;
   uint8_t channel = 1;
 } su;
-Cfg cfg = {0, 1, DEF_C2_HOLD_S, 0,
+Cfg cfg = {0, 1, DEF_C2_HOLD_S, DEF_FLOW_ERR_S,
            (uint16_t)(DEF_TARGET_L * 10), (uint16_t)(DEF_NOPRES_S * 10), DEF_SESSION_END_S, DEF_FAIL_REPEAT_S,
            (uint16_t)(DEF_SPRAY_S * 10), (uint16_t)(DEF_WALK_S * 10)};
 uint8_t key[32];
@@ -58,6 +64,9 @@ struct RadarState {
   uint8_t wantMin = 0xFF, wantMax = 0xFF, wantDelay = 0xFF, sens = 5;   // 0xFF = giữ cài đặt của radar
   uint8_t curMin = 0, curMax = 0; uint16_t curDelay = 0;
   int8_t cal = -1;                       // -1: không hiệu chỉnh; 0-100: đang hiệu chỉnh
+  bool err = false;                      // lỗi radar (không trả lời qua UART)
+  uint8_t probeFails = 0;
+  uint32_t probeMs = 0;
   uint32_t calT0 = 0, calPoll = 0;
   uint32_t base[32], fac[32];            // ngưỡng đang làm gốc (sau hiệu chỉnh) và ngưỡng xuất xưởng
 } rds;
@@ -111,14 +120,29 @@ static bool rdApply(bool force = false) {
   return ok;
 }
 
+int simRdDead = 0;   // giả lập radar hỏng (lệnh "gia rd 0")
+
+static void setRadarErr(bool on) {
+  if (on == rds.err) return;
+  rds.err = on;
+  statusDirty = true;
+  Serial.printf("[radar] %s\n", on ? "LOI RADAR: RD-03 khong tra loi" : "radar binh thuong tro lai");
+}
+
 static void rdBegin() {
+  rds.probeMs = millis();
   rds.wantMin = prefs.getUChar("rdmin", 0xFF); rds.wantMax = prefs.getUChar("rdmax", 0xFF);
   rds.wantDelay = prefs.getUChar("rddelay", 0xFF); rds.sens = prefs.getUChar("rdsens", 5);
   rds.calibrated = prefs.getBool("rdcal", false);
   rd.begin(Serial1, PIN_RD_RX, PIN_RD_TX);
   delay(200);
   rds.ok = rd.enterCfg() || rd.enterCfg();
-  if (!rds.ok) { Serial.println("[radar] RD-03 khong tra loi qua UART (chi dung chan OT1). Kiem tra TX/RX."); return; }
+  if (!rds.ok) {
+    Serial.println("[radar] RD-03 khong tra loi qua UART. Kiem tra nguon, TX/RX => bao LOI RADAR");
+    rds.probeFails = RD_PROBE_FAILS; setRadarErr(true);
+    return;
+  }
+  rd.rxAt = millis();
   bool haveFac = prefs.getBytesLength("rdfac") == sizeof(rds.fac);
   if (haveFac) prefs.getBytes("rdfac", rds.fac, sizeof(rds.fac));
   else if (rdReadThresholds(rds.fac)) { prefs.putBytes("rdfac", rds.fac, sizeof(rds.fac)); haveFac = true; }
@@ -142,9 +166,27 @@ static void rdStartCalib() {
   statusDirty = true;
 }
 
+// Kiểm tra radar còn sống: còn gửi dữ liệu qua UART là tốt; im lặng quá RD_SILENT_MS thì hỏi thử
+// (vào rồi ra chế độ cài đặt) mỗi RD_PROBE_MS, chỉ khi ô trống để không ảnh hưởng người đang tắm.
+static bool stallIdleNoOne();
+static void rdHealth(uint32_t now) {
+  if (rds.cal >= 0) return;                                   // đang hiệu chỉnh: radar đang trả lời
+  if (!simRdDead && rd.rxAt && now - rd.rxAt < RD_SILENT_MS) { rds.probeFails = 0; setRadarErr(false); return; }
+  if (rds.probeMs && now - rds.probeMs < RD_PROBE_MS) return;
+  if (!stallIdleNoOne() && !rds.err) return;
+  rds.probeMs = now;
+  bool alive = !simRdDead && rd.enterCfg();
+  if (alive) rd.exitCfg();
+  if (alive) {
+    rd.rxAt = now; rds.probeFails = 0;
+    if (!rds.ok) { Serial.println("[radar] RD-03 da tra loi, cai dat lai"); rdBegin(); }
+    setRadarErr(false);
+  } else if (++rds.probeFails >= RD_PROBE_FAILS) setRadarErr(true);
+}
+
 static void rdLoop(uint32_t now) {
+  if (rds.cal < 0) { rd.poll(now); rdHealth(now); return; }
   if (!rds.ok) return;
-  if (rds.cal < 0) { rd.poll(now); return; }
   if (now - rds.calPoll < 1000) return;
   rds.calPoll = now;
   int p = rd.autoProgress();
@@ -270,16 +312,71 @@ static bool readPresence(uint32_t now) {
 
 static void ledSet(bool on) { digitalWrite(PIN_LED, (on ^ LED_ACTIVE_LOW) ? HIGH : LOW); }
 
+// ---------------------------------------------- đèn báo: XANH = đạt, ĐỎ = chớp mã lỗi ----
+// Mã lỗi = số lần chớp nhanh rồi số lần chớp chậm, nghỉ BLINK_GAP_MS rồi lặp. Nhiều lỗi: chớp lần lượt từng mã.
+enum ErrCode : uint8_t { ERR_LINK, ERR_FLOW, ERR_RADAR, ERR_N };
+static const uint8_t ERR_FAST[ERR_N] = {3, 4, 2}, ERR_SLOW[ERR_N] = {1, 2, 3};
+static const char *ERR_NAME[ERR_N] = {"mat ket noi S3", "loi cam bien luu luong", "loi radar"};
+struct Blinker {
+  uint8_t mask = 0, cur = 0xFF, step = 0;   // step: chỉ số nhịp trong mã hiện tại (mỗi lần chớp = sáng + tắt)
+  uint32_t stepAt = 0;
+  bool on = false, green = false;
+} bl;
+
+static void ledErrWrite(bool on) { if (on != bl.on) { bl.on = on; digitalWrite(PIN_LED_ERR, on ? HIGH : LOW); } }
+static void ledOkSet(bool on) {
+  if (on == bl.green) return;
+  bl.green = on;
+  digitalWrite(PIN_LED_OK, on ? HIGH : LOW);
+  Serial.printf("[den] xanh %s\n", on ? "SANG (dat)" : "TAT");
+}
+
+static uint8_t nextErr(uint8_t from) {
+  for (uint8_t i = 1; i <= ERR_N; i++) { uint8_t c = (from + i) % ERR_N; if (bl.mask & (1 << c)) return c; }
+  return 0xFF;
+}
+
+static void blinkTick(uint8_t mask, uint32_t now) {
+  if (mask != bl.mask) {
+    String s;
+    for (uint8_t i = 0; i < ERR_N; i++) if (mask & (1 << i)) { if (s.length()) s += ", "; s += ERR_NAME[i]; }
+    Serial.printf("[den] do: %s\n", mask ? s.c_str() : "TAT (khong loi)");
+    bl.mask = mask;
+    if (!mask) { bl.cur = 0xFF; ledErrWrite(false); return; }
+    if (bl.cur == 0xFF || !(mask & (1 << bl.cur))) { bl.cur = nextErr(ERR_N - 1); bl.step = 0; bl.stepAt = now; ledErrWrite(false); }
+  }
+  if (bl.cur == 0xFF) return;
+  // nhịp: 0..2*(nhanh+chậm)-1 sáng/tắt xen kẽ, rồi 1 nhịp nghỉ
+  uint8_t f = ERR_FAST[bl.cur], sl = ERR_SLOW[bl.cur], n = 2 * (f + sl);
+  uint32_t dur;
+  if (bl.step >= n) dur = BLINK_GAP_MS;
+  else { bool fast = bl.step / 2 < f, lit = !(bl.step & 1);
+         dur = fast ? (lit ? BLINK_FAST_ON_MS : BLINK_FAST_OFF_MS) : (lit ? BLINK_SLOW_ON_MS : BLINK_SLOW_OFF_MS); }
+  ledErrWrite(bl.step < n && !(bl.step & 1));
+  if (now - bl.stepAt < dur) return;
+  bl.stepAt = now;
+  if (++bl.step > n) {   // hết mã + nghỉ: sang mã lỗi kế tiếp (hoặc lặp lại nếu chỉ 1 lỗi)
+    bl.step = 0;
+    uint8_t nx = nextErr(bl.cur);
+    if (nx != bl.cur) Serial.printf("[den] do chop ma: %s\n", ERR_NAME[nx]);
+    bl.cur = nx;
+  }
+  ledErrWrite(bl.step < n && !(bl.step & 1));
+}
+
 // ------------------------------------------------------------------ Ô TẮM ----
 enum StallState : uint8_t { ST_IDLE, ST_SHOWERING, ST_PASSED, ST_FAILED };
 static const char *STATE_NAME[] = {"cho", "dang_tam", "dat", "khong_dat"};
 struct Stall {
   StallState state = ST_IDLE;
-  bool present = false, flowing = false, valve = false;
+  bool present = false, flowing = false, flowErr = false;
+  float noPulseS = 0;          // có người mà không có xung lưu lượng nào liên tục (giây)
+  uint32_t overMaxMs = 0;      // lưu lượng vô lý (> FLOW_MAX_LPM) từ lúc này
   float validL = 0, totalL = 0, noPresS = 0, lpm = 0;
   uint16_t fails = 0, passes = 0;
   uint32_t startMs = 0, lastActivityMs = 0, lastFailMs = 0;
 } st;
+static bool stallIdleNoOne() { return st.state == ST_IDLE && !st.present; }
 uint32_t pulseWin[10] = {0};     // xung trong 10 tick gần nhất (1 s) để tính lưu lượng
 uint8_t pulseWinIdx = 0;
 bool statusDirty = false;
@@ -291,11 +388,11 @@ static void setStallState(StallState s) {
   statusDirty = true;
 }
 
-// Không còn thẻ: van luôn mở (van điện từ thường đóng => mất điện node thì khóa nước)
-static void setValve(bool on) {
-  if (on != st.valve) Serial.printf("[o] van %s\n", on ? "MO" : "DONG");
-  st.valve = on;
-  digitalWrite(PIN_VALVE, on ? HIGH : LOW);
+static void setFlowErr(bool on, const char *why) {
+  if (on == st.flowErr) return;
+  st.flowErr = on;
+  statusDirty = true;
+  Serial.printf("[o] cam bien luu luong: %s%s\n", on ? "LOI - " : "binh thuong", on ? why : "");
 }
 
 static void say(uint8_t what) {
@@ -341,6 +438,13 @@ static void stallTick(uint32_t now, float dt) {
   if (flowing != st.flowing) { st.flowing = flowing; statusDirty = true; Serial.printf("[o] nuoc: %s\n", flowing ? "CHAY" : "DUNG"); }
   st.totalL += dL;
   if (present || flowing) st.lastActivityMs = now;
+
+  // lỗi cảm biến lưu lượng: có người liên tục mà không có xung nào / lưu lượng vô lý. Có xung bình thường => hết lỗi.
+  if (st.lpm > FLOW_MAX_LPM) { if (!st.overMaxMs) st.overMaxMs = now; } else st.overMaxMs = 0;
+  if (p) st.noPulseS = 0; else if (present) st.noPulseS += dt;
+  if (st.overMaxMs && now - st.overMaxMs >= FLOW_MAX_HOLD_MS) setFlowErr(true, "luu luong vo ly");
+  else if (cfg.flowErr_s && st.noPulseS >= cfg.flowErr_s) setFlowErr(true, "co nguoi ma khong co xung");
+  else if (st.flowErr && ((p && !st.overMaxMs) || !cfg.flowErr_s)) setFlowErr(false, "");
 
   if (st.state == ST_IDLE && flowing) {
     setStallState(ST_SHOWERING);
@@ -502,7 +606,7 @@ static void sendStatus() {
   s.cfgVer = cfg.ver;
   if (isStall()) {
     s.state = st.state;
-    s.flags = (st.present ? F_PRESENT : 0) | (st.flowing ? F_FLOWING : 0) | (st.valve ? F_VALVE : 0);
+    s.flags = (st.present ? F_PRESENT : 0) | (st.flowing ? F_FLOWING : 0) | (st.flowErr ? F_FLOW_ERR : 0) | (rds.err ? F_RADAR_ERR : 0);
     s.fails = min<uint16_t>(st.fails, 255);
     s.count = st.passes;
     s.water_dl = (uint16_t)min(st.validL * 10 + 0.5f, 65535.0f);
@@ -576,9 +680,9 @@ static void handleRx(const Rx &r, uint32_t now) {
     if (!c) return;
     cfg = *c;
     saveCfg();
-    Serial.printf("[cfg] v%u: muc %.1f L, khong nguoi %.1f s, ket thuc %u s, bom %.1f s, zic zac %.1f s, C2 %s (%u s)\n", cfg.ver,
+    Serial.printf("[cfg] v%u: muc %.1f L, khong nguoi %.1f s, ket thuc %u s, bom %.1f s, zic zac %.1f s, C2 %s (%u s), loi luu luong %u s\n", cfg.ver,
                   cfg.target_dl / 10.0f, cfg.nopres_ds / 10.0f, cfg.sessionEnd_s, cfg.spray_ds / 10.0f,
-                  cfg.walk_ds / 10.0f, cfg.c2On ? "BAT" : "TAT", cfg.c2Hold_s);
+                  cfg.walk_ds / 10.0f, cfg.c2On ? "BAT" : "TAT", cfg.c2Hold_s, cfg.flowErr_s);
     statusDirty = true;
     return;
   }
@@ -651,9 +755,9 @@ static void printStatus() {
                 defaultKey ? "MAC DINH (hay doi!)" : "da dat", isStall() ? (su.radarHigh ? "radar muc cao" : "radar muc thap") : (su.radarHigh ? "C1 muc cao" : "C1 cham GND"),
                 lk.linked ? ("S3 " + macStr(lk.gwMac) + " kenh " + String(sl::channel())).c_str() : "chua ket noi S3");
   if (isStall())
-    Serial.printf("  %s nguoi=%d nuoc=%d (%.2f L/p) van=%d tinh %.2f/%.1f L, khong nguoi %.1f s, dat %u, vi pham %u\n",
-                  STATE_NAME[st.state], st.present, st.flowing, st.lpm, st.valve, st.validL, cfg.target_dl / 10.0f,
-                  st.noPresS, st.passes, st.fails);
+    Serial.printf("  %s nguoi=%d nuoc=%d (%.2f L/p) tinh %.2f/%.1f L, khong nguoi %.1f s, dat %u, vi pham %u | loi luu luong=%d radar=%d\n",
+                  STATE_NAME[st.state], st.present, st.flowing, st.lpm, st.validL, cfg.target_dl / 10.0f,
+                  st.noPresS, st.passes, st.fails, st.flowErr, rds.err);
   else
     Serial.printf("  %s C1=%d bom=%d binh=%s, C1 dem %u nguoi, dang tren zic zac %u | C2 %s (%s), bao nguoc %u lan\n", SOAP_STATE_NAME[sp.state],
                   sp.c1.on, sp.pumping, sp.levelLow ? "SAP HET" : "ok", sp.people, sp.wn,
@@ -708,10 +812,11 @@ static void handleSerial() {
       else if (what == "muc") simLevel = val.toInt() ? 1 : 0;
       else if (what == "c1") simC1 = val.toInt() ? 1 : 0;
       else if (what == "c2") simC2 = val.toInt() ? 1 : 0;
-      else if (what == "tat") { simPresent = simLevel = simC2 = simC1 = -1; simLpm = -1; }
+      else if (what == "rd") simRdDead = val.toInt() ? 0 : 1;
+      else if (what == "tat") { simPresent = simLevel = simC2 = simC1 = -1; simLpm = -1; simRdDead = 0; }
     } else if (cmd != "status") {
       Serial.println("Lenh: status | vaitro o|loivao | so <1-30> | phong <1-255> | nhom 1|2 | khoa <chuoi> | radar 1|0 | c1muc 1|0 | muc 1|0"
-                     " | xung <xung/lit> | khoidong | gia nguoi 1|0 | gia nuoc <L/phut> | gia muc 1|0 | gia c1 1|0 | gia c2 1|0 | gia tat"
+                     " | xung <xung/lit> | khoidong | gia nguoi 1|0 | gia nuoc <L/phut> | gia muc 1|0 | gia c1 1|0 | gia c2 1|0 | gia rd 0|1 | gia tat"
                      " | rd | rdxa <0-15> | rdgan <0-15> | rdnhay <1-10> | rdgiu <giay> | rdhieuchinh | rdgoc");
     }
     if (restart) { Serial.println("Da luu, khoi dong lai..."); delay(300); ESP.restart(); }
@@ -744,12 +849,12 @@ void setup() {
 
   pinMode(PIN_LED, OUTPUT);
   ledSet(false);
+  pinMode(PIN_LED_ERR, OUTPUT); digitalWrite(PIN_LED_ERR, LOW);   // đèn đỏ: cả ô tắm và lối vào (lối vào chỉ báo mất kết nối)
   if (isStall()) {
     pinMode(PIN_RADAR, INPUT);
     pinMode(PIN_FLOW, INPUT);   // đã có cầu chia áp 10k/20k làm điện trở kéo
     attachInterrupt(digitalPinToInterrupt(PIN_FLOW), onFlowPulse, RISING);
-    pinMode(PIN_VALVE, OUTPUT);
-    setValve(true);
+    pinMode(PIN_LED_OK, OUTPUT); digitalWrite(PIN_LED_OK, LOW);
   } else {
     pinMode(PIN_C1, INPUT_PULLUP);
     pinMode(PIN_C2, INPUT_PULLUP);
@@ -788,4 +893,7 @@ void loop() {
   // LED: nháy nhanh = chưa nối S3; sáng = đang tắm / bơm đang phun; chớp ngắn mỗi 2 s = bình thường
   bool busy = isStall() ? st.state != ST_IDLE : sp.state != SP_IDLE;
   ledSet(!lk.linked ? (now / 150) & 1 : busy ? true : (now % 2000) < 60);
+  // đèn ngoài: xanh = lượt tắm đạt; đỏ = chớp mã lỗi
+  if (isStall()) ledOkSet(st.state == ST_PASSED);
+  blinkTick((!lk.linked ? 1 << ERR_LINK : 0) | (isStall() && st.flowErr ? 1 << ERR_FLOW : 0) | (isStall() && rds.err ? 1 << ERR_RADAR : 0), now);
 }

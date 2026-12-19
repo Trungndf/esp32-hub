@@ -263,6 +263,7 @@
           <label>Phun xà phòng có giá trị trong (giây)<br><input type="number" data-cfg="soap_valid_s" min="60" max="7200" step="60" style="width:90px"></label>
           <label>Lối vào: bơm phun chạy sau mỗi người qua C1 (giây)<br><input type="number" data-cfg="spray_s" min="3" max="120" step="1" style="width:90px"></label>
           <label>Lối vào: đi hết đường zíc zắc (C1 → C2) tối đa (giây)<br><input type="number" data-cfg="walk_s" min="3" max="120" step="1" style="width:90px"></label>
+          <label>Ô tắm: có người mà không đo được nước quá (giây) thì báo lỗi cảm biến lưu lượng (0 = tắt)<br><input type="number" data-cfg="flow_err_s" min="0" max="255" step="1" style="width:90px"></label>
           <label>Phun ít nhất (giây) mới tính là đã phun<br><input type="number" data-cfg="soap_min_s" min="1" max="60" step="1" style="width:90px"></label>
           <label>Quẹt thẻ xong có (giây) để đứng vào vị trí phun<br><input type="number" data-cfg="soap_arm_s" min="5" max="120" step="1" style="width:90px"></label>
           <label>Van nước ô tắm (1 = chỉ mở khi đã quẹt thẻ hợp lệ, 0 = luôn mở)<br><input type="number" data-cfg="valve_mode" min="0" max="1" step="1" style="width:90px"></label>
@@ -741,12 +742,12 @@ const LABELS = { temp:['Nhiệt độ chip','°C'], rssi:['WiFi RSSI','dBm'], he
   radar_high:['Radar mức cao = có người',''], ppl:['Xung/lít cảm biến nước',''], level_gnd_low:['Phao nối GND = hết',''],
   rd_uart:['Radar nối UART',''], rd_dist_cm:['Radar: mục tiêu cách','cm'], rd_min:['Radar cổng gần (×0,7 m)',''], rd_max:['Radar cổng xa (×0,7 m)',''],
   c2_on:['Cảm biến C2 đang bật',''], people:['C1 đã đếm (người)',''], c2:['C2 đang thấy người',''], c2_count:['C2 báo người đi ngược (lần)',''], pending:['Ô đang lỗi (chưa cho qua)',''],
-  c1:['C1 đang thấy người',''], pump:['Bơm phun đang chạy',''], pump_left_s:['Bơm còn chạy','s'], walking:['Người đang trên lối zíc zắc',''], grp_early:['Qua khu sạch sớm (lần)',''],
+  c1:['C1 đang thấy người',''], pump:['Bơm phun đang chạy',''], pump_left_s:['Bơm còn chạy','s'], walking:['Người đang trên lối zíc zắc',''], grp_early:['Qua khu sạch sớm (lần)',''], flow_err:['Lỗi cảm biến lưu lượng',''], radar_err:['Lỗi radar',''],
   grp_state:['Chu kỳ nhóm',''], grp_in:['Người vào (C1)',''], grp_out:['Người qua khu sạch',''], grp_pass:['Lượt đạt',''], grp_fail:['Lần không đạt',''], grp_late:['Vào muộn',''],
   grp_left_s:['Còn lại trước khi mời qua','s'], grp_block:['Lý do chưa cho qua',''], grp_pending:['Ô còn lỗi',''],
   rd_sens:['Radar độ nhạy (1-10)',''], rd_delay:['Radar giữ có người','s'], rd_cal:['Radar đang hiệu chỉnh','%'], rd_cal_err:['Radar hiệu chỉnh lỗi',''], rd_calibrated:['Radar đã hiệu chỉnh nền',''] };
 const PREFIX_VI = { o: 'Ô', xp: 'Lối vào', d: 'Cửa' };
-const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated', 'c2_on', 'c2', 'pending', 'c1', 'pump'];
+const BOOL_KEYS = ['present', 'flowing', 'online', 'soap', 'soap_waived', 'level_low', 'unlocked', 'open', 'reader', 'radar_high', 'level_gnd_low', 'rd_uart', 'rd_cal_err', 'rd_calibrated', 'c2_on', 'c2', 'pending', 'c1', 'pump', 'flow_err', 'radar_err'];
 const GRP_STATE_VI = { cho: 'Chờ nhóm mới', dang_tam: 'Đang tắm – chưa được qua', duoc_qua: 'Đã mời qua khu sạch', mo_cua: 'T1 mở – nhóm đang ra' };
 const GRP_BLOCK_VI = { cho_het_gio: 'Đang đếm ngược', o_dang_tam: 'Hết giờ, còn ô đang tắm dở', o_loi: 'Hết giờ, còn ô KHÔNG ĐẠT', thieu_luot: 'Hết giờ, thiếu lượt đạt' };
 const GRP_END_VI = { ra_du: 'Qua đủ', het_gio: 'Hết giờ chờ qua', nhom_moi: 'Nhóm mới vào', huy: 'Hủy' };

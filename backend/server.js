@@ -191,7 +191,7 @@ const COMMANDS = {
     const LIM = { target_s: [1, 500], nopres_s: [0.5, 60], session_end_s: [5, 600], fail_repeat_s: [3, 120], card_repeat_s: [3, 120], door_valid_s: [60, 7200],
       // bộ trung tâm S3 + node C3
       target_l: [1, 200], valve_mode: [0, 1], offline_accept: [0, 1], door_open_s: [1, 30], door_alarm_s: [0, 600],
-      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 120], soap_min_s: [1, 60], soap_arm_s: [5, 120], walk_s: [3, 120], volume: [10, 100],
+      soap_required: [0, 1], soap_valid_s: [60, 7200], spray_s: [3, 120], soap_min_s: [1, 60], soap_arm_s: [5, 120], walk_s: [3, 120], flow_err_s: [0, 255], volume: [10, 100],
       // chu kỳ nhóm + cảm biến C2 (bản không thẻ)
       grp_countdown_s: [10, 3600], grp_gap_s: [10, 1800], grp_need_pass: [0, 1], grp_out_count: [0, 1], grp_release_s: [10, 3600],
       c2_enabled: [0, 1], c2_hold_s: [1, 60], c2_off1_from: [0, 2359], c2_off1_to: [0, 2359], c2_off2_from: [0, 2359], c2_off2_to: [0, 2359],
@@ -731,7 +731,7 @@ async function handleDeviceEvent(ws, devId, m) {
           `Vào ${row.n_in}, qua ${row.n_out}, đạt ${row.passes}${row.fails ? `, ${row.fails} lần không đạt` : ''}${row.early ? `, ${row.early} lần qua sớm` : ''}${row.stalls_fail ? ` · ô còn lỗi: ${row.stalls_fail}` : ''}`,
           { door: row.door, cycle_id: row.id, forced: row.forced });
     }
-  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link', 'group_alarm', 'group_early'].includes(m.kind)) {
+  } else if (['soap', 'soap_skip', 'soap_low', 'door_alarm', 'node_link', 'group_alarm', 'group_early', 'sensor_fault'].includes(m.kind)) {
     // Sự kiện của bộ trung tâm S3 (demo 07): luôn có eid, gửi lại tới khi nhận event_ack
     if (!(await firstSeen(ws, devId, m.eid))) return;
     const ago = num(m.ago_s, 0, 30 * 86400) ? m.ago_s : 0;
@@ -776,6 +776,17 @@ async function handleDeviceEvent(ws, devId, m) {
         `${why}${stalls ? ` (ô ${stalls})` : ''}. Vào ${int(m.in, 0, 1e4) ? m.in : 0}, đạt ${int(m.passes, 0, 1e4) ? m.passes : 0}.`,
         { door: m.door, early: true, reason: txt(m.reason, 20) || null, stalls });
       spk.onEvent(devId, 'group_early', { cua: `cửa ${m.door}` });
+    } else if (m.kind === 'sensor_fault') {
+      // ô tắm báo lỗi cảm biến (đèn đỏ ở ô chớp mã lỗi tương ứng)
+      if (!int(m.stall, 1, 64) || typeof m.on !== 'boolean' || !['flow', 'radar'].includes(m.sensor)) return;
+      const name = m.sensor === 'flow' ? 'cảm biến lưu lượng' : 'radar';
+      const code = m.sensor === 'flow' ? '4 nhanh 2 chậm' : '2 nhanh 3 chậm';
+      await notify(devId, 'device', m.on ? `Ô ${m.stall}: lỗi ${name}` : `Ô ${m.stall}: ${name} hoạt động lại`,
+        m.on ? (m.sensor === 'flow'
+          ? `Có người trong ô mà không đo được nước (hoặc lưu lượng vô lý). Đèn đỏ ở ô chớp ${code}. Kiểm tra dây và cảm biến YF-S201.`
+          : `Radar RD-03 không trả lời. Đèn đỏ ở ô chớp ${code}. Kiểm tra nguồn và dây TX/RX của radar.`)
+          : 'Đã hết lỗi.', { stall: m.stall, sensor: m.sensor, on: m.on });
+      if (m.on) spk.onEvent(devId, 'sensor_fault', { o: m.stall, cambien: name });
     } else if (m.kind === 'node_link') {
       if (!int(m.node, 1, 64) || typeof m.online !== 'boolean') return;
       const entry = m.role === 'loivao' || m.role === 'xaphong';

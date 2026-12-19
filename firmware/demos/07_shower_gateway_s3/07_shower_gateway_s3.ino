@@ -36,7 +36,7 @@
 #include "oled.h"
 
 #define FW_NAME "shower-gateway"
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.2.0"
 using namespace sl;
 
 HubClient hub;
@@ -55,7 +55,7 @@ bool defaultKey = false;
 uint8_t key[32];
 
 float targetL = DEF_TARGET_L, nopresS = DEF_NOPRES_S, sessionEndS = DEF_SESSION_END_S, failRepeatS = DEF_FAIL_REPEAT_S,
-      sprayS = DEF_SPRAY_S, walkS = DEF_WALK_S,
+      sprayS = DEF_SPRAY_S, walkS = DEF_WALK_S, flowErrS = DEF_FLOW_ERR_S,
       volumePct = DEF_VOLUME, grpCountdownS = DEF_GRP_COUNTDOWN_S, grpGapS = DEF_GRP_GAP_S, grpNeedPass = DEF_GRP_NEED_PASS,
       grpOutCount = DEF_GRP_OUT_COUNT, grpReleaseS = DEF_GRP_RELEASE_S, c2Enabled = DEF_C2_ENABLED, c2HoldS = DEF_C2_HOLD_S,
       c2Off1From = DEF_C2_OFF1_FROM, c2Off1To = DEF_C2_OFF1_TO, c2Off2From = DEF_C2_OFF2_FROM, c2Off2To = DEF_C2_OFF2_TO,
@@ -71,6 +71,7 @@ static const CfgItem CFG_ITEMS[] = {
   {"fail_repeat_s", "failrep", &failRepeatS, 3, 120, true, false},
   {"spray_s", "spray", &sprayS, 3, 120, true, false},
   {"walk_s", "walk", &walkS, 3, 120, true, false},
+  {"flow_err_s", "flowerr", &flowErrS, 0, 255, true, false},
   {"volume", "volume", &volumePct, 10, 100, false, false},
   {"grp_countdown_s", "grpcd", &grpCountdownS, 10, 3600, false, false},
   {"grp_gap_s", "grpgap", &grpGapS, 10, 1800, false, false},
@@ -99,6 +100,7 @@ static Cfg nodeCfg() {
   c.failRepeat_s = (uint16_t)failRepeatS;
   c.spray_ds = (uint16_t)(sprayS * 10 + 0.5f);
   c.walk_ds = (uint16_t)(walkS * 10 + 0.5f);
+  c.flowErr_s = (uint8_t)flowErrS;
   return c;
 }
 
@@ -502,6 +504,22 @@ static void handleRx(const Rx &r, uint32_t now) {
         Serial.printf("[nhom %u] o %u tam lai => dem nguoc tinh lai\n", k + 1, n.id);
       }
     }
+    if (n.role == ROLE_STALL) {   // lỗi cảm biến của ô: báo Hub khi bật/tắt
+      uint8_t was = n.hasStatus ? n.st.flags : 0;
+      static const uint8_t FB[2] = {F_FLOW_ERR, F_RADAR_ERR};
+      static const char *FN[2] = {"flow", "radar"};
+      for (int i = 0; i < 2; i++) {
+        bool on = s->flags & FB[i];
+        if (on == ((was & FB[i]) != 0)) continue;
+        Serial.printf("[o %u] %s %s\n", n.id, i ? "radar" : "cam bien luu luong", on ? "LOI" : "het loi");
+        JsonDocument d;
+        d["kind"] = "sensor_fault";
+        d["stall"] = n.id;
+        d["sensor"] = FN[i];
+        d["on"] = on;
+        hubQueue(d);
+      }
+    }
     n.st = *s;
     n.hasStatus = true;
     if (changed) pushNow = true;
@@ -754,6 +772,8 @@ static void addTelemetry(JsonObject t) {
       t[px + "state"] = on && n.hasStatus && n.st.state < 4 ? ST[n.st.state] : "mat_ket_noi";
       t[px + "present"] = (n.st.flags & F_PRESENT) != 0;
       t[px + "flowing"] = (n.st.flags & F_FLOWING) != 0;
+      t[px + "flow_err"] = (n.st.flags & F_FLOW_ERR) != 0;
+      t[px + "radar_err"] = (n.st.flags & F_RADAR_ERR) != 0;
       t[px + "water_l"] = n.st.water_dl / 10.0f;
       t[px + "flow_lpm"] = n.st.flow_clpm / 100.0f;
       t[px + "fails"] = n.st.fails;

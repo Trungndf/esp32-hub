@@ -24,7 +24,7 @@
 
 namespace sl {
 
-constexpr uint8_t MAGIC = 0xB7, VER = 5;   // VER 4: bỏ thẻ RFID, chế độ theo nhóm; VER 5: lối vào zíc zắc thay trạm xà phòng
+constexpr uint8_t MAGIC = 0xB7, VER = 6;   // VER 4: bỏ thẻ RFID, chế độ theo nhóm; VER 5: lối vào zíc zắc thay trạm xà phòng; VER 6: ô tắm bỏ van, báo lỗi cảm biến
 constexpr size_t TAG_LEN = 12;
 constexpr size_t MAX_PKT = 250;          // giới hạn của ESP-NOW
 constexpr uint8_t MAX_NODES = 30;        // số node tối đa mỗi phòng (ô tắm + lối vào)
@@ -49,7 +49,7 @@ enum Cmd : uint8_t { CMD_RESET = 1, CMD_PRIME = 2 };
 // Cờ trong ACK (trạng thái S3)
 enum : uint8_t { GW_HUB_ONLINE = 1 };
 // Cờ trạng thái node
-enum : uint8_t { F_PRESENT = 1, F_FLOWING = 2, F_VALVE = 4,                                    // ô tắm
+enum : uint8_t { F_PRESENT = 1, F_FLOWING = 2, F_VALVE = 4 /* bỏ từ 2.2 */, F_FLOW_ERR = 8, F_RADAR_ERR = 16,                                    // ô tắm
                  F_LEVEL_LOW = 2, F_PUMPING = 4, F_C2 = 8, F_C2_ON = 16 };                     // lối vào
 
 struct __attribute__((packed)) Hdr {
@@ -85,7 +85,7 @@ struct __attribute__((packed)) Evt {
 };
 struct __attribute__((packed)) Ack { uint16_t eid; uint8_t result, gwFlags; };   // eid 0 = trả lời STATUS
 struct __attribute__((packed)) Cfg {
-  uint8_t ver, c2On, c2Hold_s, reserved;                     // c2On: S3 bật/tắt C2 theo khung giờ cài trên Hub
+  uint8_t ver, c2On, c2Hold_s, flowErr_s;                    // c2On: S3 bật/tắt C2 theo khung giờ; flowErr_s: có người mà không có xung lưu lượng quá chừng này giây => lỗi cảm biến (0 = tắt)
   uint16_t target_dl, nopres_ds, sessionEnd_s, failRepeat_s; // ô tắm
   uint16_t spray_ds, walk_ds;                                // lối vào: bơm chạy sau mỗi người; đi hết zíc zắc tối đa
 };

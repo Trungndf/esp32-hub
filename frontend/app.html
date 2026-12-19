@@ -289,7 +289,8 @@ function stallsOf(d) {
   return out.sort((a, b) => a - b).map(n => {
     const g = k => t['o' + n + '_' + k];
     const l = g('water_l');
-    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: l ?? g('water_s'), unit: l != null ? ' L' : ' s', card: g('card'), soap: g('soap') };
+    return { n, state: g('state'), present: g('present'), flowing: g('flowing'), water: l ?? g('water_s'), unit: l != null ? ' L' : ' s', card: g('card'), soap: g('soap'),
+      err: [g('flow_err') && 'lỗi lưu lượng', g('radar_err') && 'lỗi radar'].filter(Boolean).join(', ') };
   });
 }
 // Lối vào zíc zắc (trước đây trạm xà phòng) + cửa khu sạch (bộ trung tâm S3)
@@ -340,7 +341,7 @@ function roomHtml(r) {
     ${extras.length ? `<div class="extras">${extras.map(x => `<div>${x}</div>`).join('')}</div>` : ''}
     <div class="kpis"><span>🚿 <b>${today.s}</b> lượt</span><span style="color:var(--ok)">✓ Đạt <b>${today.p}</b></span><span style="color:var(--err)">⚠ Vi phạm <b>${today.f}</b></span></div>
     ${stalls.length ? `<div class="stalls">${stalls.map(st => `<div class="stall ${esc(st.state)}"><b>Ô ${st.n}</b><span class="st">${esc(STATE[st.state] || st.state || '—')}</span>
-      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span></div>`).join('')}</div>` : ''}
+      ${st.card ? `<br>${esc(people[st.card] || 'Thẻ ' + st.card)}${st.soap ? ' 🧴' : ''}` : ''}<br><span class="muted">${st.present ? '🧍' : ''}${st.flowing ? '💧' : ''} ${st.water !== undefined ? esc(st.water) + st.unit : ''}</span>${st.err ? `<br><span style="color:var(--err)">⚠️ ${esc(st.err)}</span>` : ''}</div>`).join('')}</div>` : ''}
   </div>`;
 }
 
